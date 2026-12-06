@@ -114,8 +114,8 @@ object LiquidGlassRenderer {
     fun drawRuntimeGlass(canvas: Canvas, rect: RectF, radius: Float, theme: WidgetTheme) {
         if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated) return
         runCatching {
-            val shader = if (runtimeShaderTheme == theme) runtimeShaderObject as? RuntimeShader else null
-                ?: RuntimeShader(AGSL).also { runtimeShaderObject = it; runtimeShaderTheme = theme }
+            val existing = if (runtimeShaderTheme == theme) runtimeShaderObject as? RuntimeShader else null
+            val shader = existing ?: RuntimeShader(AGSL).also { runtimeShaderObject = it; runtimeShaderTheme = theme }
             val width = rect.width().coerceAtLeast(1f)
             val height = rect.height().coerceAtLeast(1f)
             val accent = when (theme) {

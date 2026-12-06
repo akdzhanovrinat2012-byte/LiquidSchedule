@@ -3,6 +3,7 @@ package com.liquidschedule
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -322,7 +323,9 @@ class MainActivity : Activity() {
             textSize = 12f; setTextColor(WHITE)
         }
         row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
-        if (extraId != null && onRemove != null) row.addView(pillButton("УДАЛИТЬ", subtle = true, action = onRemove), LinearLayout.LayoutParams(-2, dp(34)))
+        if (extraId != null) onRemove?.let { remove ->
+            row.addView(pillButton("УДАЛИТЬ", subtle = true, action = remove), LinearLayout.LayoutParams(-2, dp(34)))
+        }
         parent.addView(row)
     }
 
