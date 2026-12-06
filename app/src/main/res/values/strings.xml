@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Liquid Schedule</string>
+    <string name="widget_description">Интерактивное расписание уроков и звонков</string>
+</resources>
