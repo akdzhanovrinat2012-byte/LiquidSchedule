@@ -19,6 +19,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.liquidschedule.ACTION_REFRESH" />
+                <action android:name="com.liquidschedule.ACTION_TICK" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
@@ -28,5 +29,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/schedule_widget_info" />
         </receiver>
         <receiver android:name=".notifications.SchoolDayReminderReceiver" android:exported="false" />
+        <receiver android:name=".notifications.RoutineReminderReceiver" android:exported="false" />
+        <receiver android:name=".notifications.LockScreenCardReceiver" android:exported="false" />
     </application>
 </manifest>

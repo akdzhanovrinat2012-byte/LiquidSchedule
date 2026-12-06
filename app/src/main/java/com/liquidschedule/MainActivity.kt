@@ -22,9 +22,19 @@ import com.liquidschedule.domain.Lesson
 import com.liquidschedule.domain.Schedule
 import com.liquidschedule.domain.ScheduleEngine
 import com.liquidschedule.domain.WidgetTheme
+import com.liquidschedule.graphics.LiquidBackdropDrawable
+import com.liquidschedule.graphics.LiquidGlassPanel
+import com.liquidschedule.notifications.DailyRoutineScheduler
+import com.liquidschedule.notifications.LockScreenCard
 import com.liquidschedule.notifications.ReminderScheduler
+import com.liquidschedule.domain.ExtraClass
+import com.liquidschedule.domain.Holiday
+import com.liquidschedule.domain.RoutineItem
 import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -34,16 +44,17 @@ class MainActivity : Activity() {
     private lateinit var scroll: ScrollView
     private var page = Page.HOME
     private var selectedDay = DayOfWeek.MONDAY
+    private var selectedCalendarDate = LocalDate.now()
     private val ru = Locale("ru")
     private val uiHandler = Handler(Looper.getMainLooper())
     private val previewTicker = object : Runnable {
         override fun run() {
-            if (page == Page.HOME) render()
+            if (page == Page.HOME || page == Page.CALENDAR) render()
             uiHandler.postDelayed(this, 30_000L)
         }
     }
 
-    private enum class Page { HOME, EDITOR, APPEARANCE, SETTINGS }
+    private enum class Page { HOME, EDITOR, CALENDAR, ROUTINE, APPEARANCE, SETTINGS }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +64,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::repository.isInitialized) render()
+        if (::repository.isInitialized) {
+            render()
+            DailyRoutineScheduler.scheduleNext(this)
+            LockScreenCard.schedule(this)
+            LockScreenCard.show(this)
+        }
         uiHandler.removeCallbacks(previewTicker)
         uiHandler.postDelayed(previewTicker, 30_000L)
     }
@@ -63,11 +79,21 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    @Deprecated("Uses the framework runtime-permission callback for POST_NOTIFICATIONS")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 82 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            LockScreenCard.show(this)
+            DailyRoutineScheduler.scheduleNext(this)
+            ReminderScheduler.scheduleNext(this)
+        }
+    }
+
     private fun render() {
         val previousScrollY = if (::scroll.isInitialized) scroll.scrollY else 0
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(7, 13, 23))
+            background = LiquidBackdropDrawable(resources.displayMetrics.density)
         }
         val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(20), dp(20), dp(8)) }
         val brand = TextView(this).apply {
@@ -95,6 +121,8 @@ class MainActivity : Activity() {
         when (page) {
             Page.HOME -> buildHome()
             Page.EDITOR -> buildEditor()
+            Page.CALENDAR -> buildCalendar()
+            Page.ROUTINE -> buildRoutine()
             Page.APPEARANCE -> buildAppearance()
             Page.SETTINGS -> buildSettings()
         }
@@ -103,7 +131,7 @@ class MainActivity : Activity() {
 
     private fun buildHome() {
         val now = ZonedDateTime.now()
-        val plan = repository.load()[now.dayOfWeek]
+        val plan = repository.scheduleFor(now.toLocalDate())
         val state = ScheduleEngine.calculate(now, plan)
         val date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", ru)).replaceFirstChar { it.titlecase(ru) }
         val hero = panel()
@@ -231,6 +259,184 @@ class MainActivity : Activity() {
         return dialog
     }
 
+    private fun buildCalendar() {
+        pageHeading("Календарь", "Личные даты, дополнительные занятия и счётчик до каникул.")
+        val holidayCard = panel()
+        addText(holidayCard, "ДО КАНИКУЛ", 10f, BLUE, true)
+        val holiday = repository.holiday()
+        if (holiday == null) {
+            addText(holidayCard, "Дата каникул не задана", 17f, WHITE, true, top = 7)
+            addText(holidayCard, "Выберите число, месяц и год — приложение будет считать дни до этой даты.", 12f, MUTED, top = 4)
+        } else {
+            val remaining = ChronoUnit.DAYS.between(LocalDate.now(), holiday.date)
+            val dateText = holiday.date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", ru))
+            addText(holidayCard, holiday.name, 18f, WHITE, true, top = 7)
+            addText(holidayCard, dateText, 13f, MUTED, top = 3)
+            addText(holidayCard, when {
+                remaining > 0 -> "$remaining ${dayWord(remaining)} осталось"
+                remaining == 0L -> "Каникулы начинаются сегодня"
+                else -> "Дата прошла — выберите следующий период"
+            }, 16f, BLUE, true, top = 8)
+        }
+        holidayCard.addView(pillButton(if (holiday == null) "ЗАДАТЬ ДАТУ КАНИКУЛ" else "ИЗМЕНИТЬ ДАТУ") {
+            showDatePicker(holiday?.date ?: LocalDate.now()) { picked ->
+                repository.setHoliday(Holiday("Каникулы", picked)); render()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
+        if (holiday != null) holidayCard.addView(pillButton("УДАЛИТЬ ДАТУ", subtle = true) {
+            repository.setHoliday(null); render()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+        content.addView(holidayCard)
+
+        val agenda = panel()
+        addText(agenda, "ДАТА И РАСПИСАНИЕ", 10f, BLUE, true)
+        val dateTitle = selectedCalendarDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", ru))
+            .replaceFirstChar { it.titlecase(ru) }
+        addText(agenda, dateTitle, 17f, WHITE, true, top = 6)
+        agenda.addView(pillButton("ВЫБРАТЬ ДАТУ") {
+            showDatePicker(selectedCalendarDate) { selectedCalendarDate = it; render() }
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+        val weekly = repository.load()[selectedCalendarDate.dayOfWeek].lessons
+        val extras = repository.extraClasses().filter { it.date == selectedCalendarDate }
+        sectionInCard(agenda, "Обычные занятия")
+        if (weekly.isEmpty()) addText(agenda, "Нет обычных уроков на этот день.", 12f, MUTED)
+        weekly.forEach { addAgendaLesson(agenda, it, null) }
+        sectionInCard(agenda, "Дополнительные занятия")
+        if (extras.isEmpty()) addText(agenda, "Дополнительных занятий нет.", 12f, MUTED)
+        extras.forEach { extra ->
+            addAgendaLesson(agenda, extra.lesson, extra.id) {
+                repository.removeExtraClass(extra.id)
+                changed()
+            }
+        }
+        agenda.addView(pillButton("＋  ДОБАВИТЬ ДОПОЛНИТЕЛЬНОЕ ЗАНЯТИЕ") { addExtraClass() },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
+        content.addView(agenda)
+    }
+
+    private fun addAgendaLesson(parent: LinearLayout, lesson: Lesson, extraId: String?, onRemove: (() -> Unit)? = null) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+        val text = TextView(this).apply {
+            val end = lesson.start.plusMinutes(lesson.durationMinutes.toLong())
+            this.text = "${lesson.start}–$end  ·  ${lesson.subject}" + if (lesson.room.isBlank()) "" else " · ${lesson.room}"
+            textSize = 12f; setTextColor(WHITE)
+        }
+        row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
+        if (extraId != null && onRemove != null) row.addView(pillButton("УДАЛИТЬ", subtle = true, action = onRemove), LinearLayout.LayoutParams(-2, dp(34)))
+        parent.addView(row)
+    }
+
+    private fun sectionInCard(parent: LinearLayout, title: String) {
+        addText(parent, title.uppercase(ru), 9f, BLUE, true, top = 12)
+    }
+
+    private fun addExtraClass() {
+        showDatePicker(selectedCalendarDate) { date ->
+            TimePickerDialog(this, { _, hour, minute ->
+                val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0) }
+                val subject = field("Название занятия", "Дополнительное занятие")
+                val room = field("Кабинет (необязательно)", "")
+                val length = field("Длительность, минут", "60", InputType.TYPE_CLASS_NUMBER)
+                listOf(subject, room, length).forEach(form::addView)
+                AlertDialog.Builder(this).setTitle(date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", ru)))
+                    .setView(form).setNegativeButton("Отмена", null)
+                    .setPositiveButton("Добавить") { _, _ ->
+                        val duration = length.text.toString().toIntOrNull()?.coerceIn(1, 240) ?: 60
+                        repository.addExtraClass(ExtraClass(date = date, lesson = Lesson(
+                            subject.text.toString().trim().ifBlank { "Дополнительное занятие" }, LocalTime.of(hour, minute), duration, 0, room.text.toString().trim()
+                        )))
+                        selectedCalendarDate = date
+                        changed()
+                    }.show()
+            }, 15, 30, true).show()
+        }
+    }
+
+    private fun showDatePicker(initial: LocalDate, onSelected: (LocalDate) -> Unit) {
+        android.app.DatePickerDialog(this, { _, year, month, day -> onSelected(LocalDate.of(year, month + 1, day)) },
+            initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+    }
+
+    private fun dayWord(value: Long): String = when (value % 10) {
+        1L -> if (value % 100L == 11L) "дней" else "день"
+        2L, 3L, 4L -> if (value % 100L in 12L..14L) "дней" else "дня"
+        else -> "дней"
+    }
+
+    private fun buildRoutine() {
+        pageHeading("Распорядок дня", "Добавляйте обычные дела и приёмы пищи. Для каждого пункта можно включить локальное уведомление.")
+        val items = repository.routineItems()
+        if (items.isEmpty()) {
+            val empty = panel(); addText(empty, "Пока нет пунктов распорядка.", 15f, WHITE, true)
+            addText(empty, "Добавьте время еды или напоминание о ежедневном деле.", 12f, MUTED, top = 5)
+            content.addView(empty)
+        }
+        items.forEach { item ->
+            val card = panel(padding = 14)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            addText(labels, item.title, 15f, WHITE, true)
+            addText(labels, "${item.time}  ·  ${if (item.isMeal) "ПРИЁМ ПИЩИ" else "РАСПОРЯДОК"}", 10f, BLUE, top = 4)
+            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            val reminder = Switch(this).apply { isChecked = item.reminderEnabled; text = "" }
+            reminder.setOnCheckedChangeListener { _, enabled -> updateRoutineReminder(item, enabled) }
+            row.addView(reminder)
+            card.addView(row)
+            val actions = horizontalRow()
+            actions.addView(pillButton("ИЗМЕНИТЬ") { editRoutineItem(item) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) })
+            actions.addView(pillButton("УДАЛИТЬ", subtle = true) { deleteRoutineItem(item) }, LinearLayout.LayoutParams(0, dp(38), 1f))
+            card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+            content.addView(card)
+        }
+        content.addView(pillButton("＋  ДОБАВИТЬ ДЕЛО") { editRoutineItem(null, false) },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
+        content.addView(pillButton("＋  ДОБАВИТЬ ПРИЁМ ПИЩИ") { editRoutineItem(null, true) },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+        addText(content, "Android может задержать уведомление в энергосберегающем режиме. Разрешите уведомления Liquid Schedule в настройках телефона.", 11f, MUTED, top = 12)
+    }
+
+    private fun editRoutineItem(existing: RoutineItem?, meal: Boolean = existing?.isMeal ?: false) {
+        val initial = existing?.time ?: LocalTime.of(12, 0)
+        android.app.TimePickerDialog(this, { _, hour, minute ->
+            val titleField = field(if (meal) "Название приёма пищи" else "Название дела",
+                existing?.title ?: if (meal) "Приём пищи" else "Новое дело")
+            AlertDialog.Builder(this).setTitle(if (existing == null) "Добавить в распорядок" else "Изменить пункт")
+                .setView(titleField).setNegativeButton("Отмена", null)
+                .setPositiveButton("Сохранить") { _, _ ->
+                    val updated = RoutineItem(
+                        id = existing?.id ?: java.util.UUID.randomUUID().toString(),
+                        title = titleField.text.toString().trim().ifBlank { if (meal) "Приём пищи" else "Дело" },
+                        time = LocalTime.of(hour, minute), isMeal = meal,
+                        reminderEnabled = existing?.reminderEnabled ?: true
+                    )
+                    val list = repository.routineItems().filterNot { it.id == updated.id } + updated
+                    repository.saveRoutineItems(list)
+                    DailyRoutineScheduler.scheduleNext(this)
+                    if (updated.reminderEnabled) requestNotificationPermissionIfNeeded()
+                    changed()
+                }.show()
+        }, initial.hour, initial.minute, true).show()
+    }
+
+    private fun updateRoutineReminder(item: RoutineItem, enabled: Boolean) {
+        repository.saveRoutineItems(repository.routineItems().map { if (it.id == item.id) it.copy(reminderEnabled = enabled) else it })
+        if (enabled) requestNotificationPermissionIfNeeded()
+        DailyRoutineScheduler.scheduleNext(this)
+        Toast.makeText(this, if (enabled) "Напоминание включено" else "Напоминание выключено", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun deleteRoutineItem(item: RoutineItem) {
+        repository.saveRoutineItems(repository.routineItems().filterNot { it.id == item.id })
+        DailyRoutineScheduler.scheduleNext(this)
+        render()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 82)
+        }
+    }
+
     private fun buildAppearance() {
         pageHeading("Внешний вид", "Три варианта оформления стеклянного виджета. Выбор сразу применяется на главный экран.")
         val current = repository.theme()
@@ -250,14 +456,8 @@ class MainActivity : Activity() {
             content.addView(card)
         }
         val now = ZonedDateTime.now()
-        val live = ScheduleEngine.calculate(now, repository.load()[now.dayOfWeek])
+        val live = ScheduleEngine.calculate(now, repository.scheduleFor(now.toLocalDate()))
         val preview = panel(padding = 16)
-        val background = when (current) {
-            WidgetTheme.LIQUID_GLASS -> R.drawable.widget_glass_background
-            WidgetTheme.MIDNIGHT -> R.drawable.widget_background_midnight
-            WidgetTheme.NEON -> R.drawable.widget_background_neon
-        }
-        preview.background = getDrawable(background)
         addText(preview, "LIQUID SCHEDULE  ·  ${now.format(DateTimeFormatter.ofPattern("HH:mm", ru))}", 10f, BLUE, true)
         addText(preview, "${live.status}  ·  ${live.lesson}", 16f, WHITE, true, top = 8)
         addText(preview, live.countdown, 12f, MUTED, top = 4)
@@ -267,36 +467,60 @@ class MainActivity : Activity() {
     }
 
     private fun buildSettings() {
-        pageHeading("Настройки", "Управляйте уведомлениями и сведениями о приложении.")
-        val notif = panel()
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        addText(labels, "Напоминание о занятиях", 16f, WHITE, true)
-        addText(labels, "За 5 минут до первого урока", 12f, MUTED, top = 4)
-        row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        val toggle = Switch(this).apply { isChecked = repository.notificationsEnabled() }
-        toggle.setOnCheckedChangeListener { _, enabled ->
+        pageHeading("Настройки", "Стиль, уведомления и распорядок на каждый день.")
+        content.addView(pillButton("ЖИДКОЕ СТЕКЛО И ТЕМЫ") { page = Page.APPEARANCE; render() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
+        content.addView(pillButton("РАСПОРЯДОК И ПРИЁМЫ ПИЩИ") { page = Page.ROUTINE; render() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
+
+        val school = panel()
+        addSettingToggle(school, "Напоминание о занятиях", "За 5 минут до первого урока", repository.notificationsEnabled()) { enabled ->
             repository.setNotificationsEnabled(enabled)
-            if (enabled && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 82)
-            }
+            if (enabled) requestNotificationPermissionIfNeeded()
             ReminderScheduler.scheduleNext(this)
         }
-        row.addView(toggle); notif.addView(row); content.addView(notif)
+        content.addView(school)
+
+        val lock = panel()
+        addSettingToggle(lock, "Карточка на экране блокировки", "Системное уведомление с текущим уроком; это не AppWidget", repository.lockCardEnabled()) { enabled ->
+            if (enabled) requestNotificationPermissionIfNeeded()
+            LockScreenCard.setEnabled(this, enabled)
+        }
+        addText(lock, "Android не предоставляет общего API сторонним приложениям для установки AppWidget на lock screen. Эта опция использует поддерживаемое системное уведомление; показывать его на экране блокировки должны разрешать настройки уведомлений телефона. Вид оболочки и приватность контролирует ОС.", 11f, MUTED, top = 9)
+        lock.addView(pillButton("ОТКРЫТЬ НАСТРОЙКИ УВЕДОМЛЕНИЙ") {
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+            }.onFailure { Toast.makeText(this, "Откройте настройки уведомлений Liquid Schedule вручную.", Toast.LENGTH_SHORT).show() }
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(10) })
+        content.addView(lock)
+
         val about = panel()
         addText(about, "LIQUID SCHEDULE 2.0", 17f, WHITE, true)
-        addText(about, "Нативный Android-виджет расписания · версия 2.0", 12f, BLUE, top = 5)
-        addText(about, "Все данные расписания хранятся локально. Виджет работает как стандартный Android AppWidget на домашнем экране.", 12f, MUTED, top = 10)
-        addText(about, "Экран блокировки: универсального публичного API для стороннего lock-screen виджета нет. Поддержка OriginOS и One UI зависит от конкретной версии прошивки и доступных OEM-механизмов; приложение не заявляет и не подменяет такую совместимость.", 12f, MUTED, top = 10)
+        addText(about, "Нативное приложение и интерактивный виджет · все расписания хранятся локально.", 12f, BLUE, top = 5)
+        addText(about, "На виджете используется предварительно отрисованная shader-поверхность с криволинейными бликами, градиентами и двойной кромкой. Android RemoteViews не позволяет приложению сэмплировать обои или произвольно искажать фон под виджетом, поэтому аппаратно-зависимая рефракция ограничена возможностями лаунчера.", 11f, MUTED, top = 9)
+        addText(about, "OriginOS и Samsung One UI могут показывать системные уведомления и/или предлагать собственные lock-screen механизмы. Универсальная установка стороннего виджета на экран блокировки не гарантируется.", 11f, MUTED, top = 8)
         content.addView(about)
     }
 
+    private fun addSettingToggle(parent: LinearLayout, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addText(labels, title, 15f, WHITE, true)
+        addText(labels, subtitle, 11f, MUTED, top = 4)
+        row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+        val toggle = Switch(this).apply { isChecked = checked }
+        toggle.setOnCheckedChangeListener { _, enabled -> onChange(enabled) }
+        row.addView(toggle)
+        parent.addView(row)
+    }
+
     private fun bottomNavigation(): LinearLayout {
-        val nav = LinearLayout(this).apply {
+        val nav = LiquidGlassPanel(this, resources.displayMetrics.density, repository.theme()).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(dp(8), dp(7), dp(8), dp(14)); background = rounded(Color.rgb(12, 22, 36), 20, 0x445A7895)
+            setPadding(dp(8), dp(7), dp(8), dp(14))
         }
-        listOf(Page.HOME to "Главная", Page.EDITOR to "Расписание", Page.APPEARANCE to "Стиль", Page.SETTINGS to "Ещё").forEach { (target, label) ->
+        listOf(Page.HOME to "Главная", Page.EDITOR to "Уроки", Page.CALENDAR to "Календарь", Page.SETTINGS to "Ещё").forEach { (target, label) ->
             val button = TextView(this).apply {
                 text = label; textSize = 11f; gravity = Gravity.CENTER
                 setTextColor(if (page == target) BLUE else MUTED); setPadding(dp(5), dp(9), dp(5), dp(9))
@@ -320,9 +544,8 @@ class MainActivity : Activity() {
         row.addView(a, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(b); content.addView(row)
     }
 
-    private fun panel(padding: Int = 18): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
-        background = rounded(Color.rgb(16, 29, 46), 22, 0x66587691)
+    private fun panel(padding: Int = 18): LinearLayout = LiquidGlassPanel(this, resources.displayMetrics.density, repository.theme()).apply {
+        setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
         val params = LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(10); layoutParams = params
     }
 
@@ -366,7 +589,7 @@ class MainActivity : Activity() {
         Schedule(schedule.days.toMutableMap().apply { put(day, DaySchedule(lessons.sortedBy { it.start })) })
 
     private fun changed() {
-        refreshWidgets(); ReminderScheduler.scheduleNext(this); render()
+        refreshWidgets(); ReminderScheduler.scheduleNext(this); DailyRoutineScheduler.scheduleNext(this); LockScreenCard.show(this); render()
         Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
     }
 

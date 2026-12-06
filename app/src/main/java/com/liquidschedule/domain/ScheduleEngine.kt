@@ -26,7 +26,7 @@ object ScheduleEngine {
         val lessons = plan.lessons
             .filter { it.durationMinutes > 0 }
             .sortedBy { it.start }
-        if (now.dayOfWeek.value > 5) {
+        if (now.dayOfWeek.value > 5 && lessons.isEmpty()) {
             val seconds = now.toLocalTime().toSecondOfDay()
             return State(Phase.WEEKEND, "СЕГОДНЯ ВЫХОДНОЙ", "Отдыхай ☁️", "Учебных занятий сегодня нет", 0, seconds * 100 / 86_400)
         }

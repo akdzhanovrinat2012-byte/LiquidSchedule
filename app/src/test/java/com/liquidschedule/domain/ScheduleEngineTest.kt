@@ -46,6 +46,9 @@ class ScheduleEngineTest {
         val weekend = ScheduleEngine.calculate(saturday, DaySchedule())
         assertEquals(ScheduleEngine.Phase.WEEKEND, weekend.phase)
         assertEquals(50, weekend.dayProgress)
+        val specialWeekend = ScheduleEngine.calculate(saturday.withHour(12).withMinute(30),
+            DaySchedule(listOf(Lesson("Дополнительное занятие", LocalTime.NOON, 60))))
+        assertEquals(ScheduleEngine.Phase.LESSON, specialWeekend.phase)
     }
 
     @Test fun localDateAndTimezoneDriveDayAndProgress() {
