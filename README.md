@@ -18,10 +18,10 @@
 Требуется JDK 17, Android SDK 35 и Gradle 8.9 (AGP 8.7.3).
 
 ```sh
-./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
+./gradlew testDebugUnitTest assembleDebug
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions выполняет unit- и device-тесты, собирает APK и сохраняет его как artifact `liquid-schedule-2.0-debug-apk`.
+APK: `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions выполняет unit-тесты (включая Robolectric-тест сохранения настроек), собирает APK и сохраняет его как artifact `liquid-schedule-2.0-debug-apk`. Для этих проверок эмулятор не нужен.
 
 ## Установка виджета
 

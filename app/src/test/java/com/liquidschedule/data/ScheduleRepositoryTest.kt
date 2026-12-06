@@ -1,27 +1,28 @@
 package com.liquidschedule.data
 
-import androidx.test.core.app.ApplicationProvider
-import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.Context
+import com.liquidschedule.domain.DaySchedule
 import com.liquidschedule.domain.Lesson
+import com.liquidschedule.domain.Schedule
 import com.liquidschedule.domain.WidgetTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.time.DayOfWeek
 import java.time.LocalTime
 
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
 class ScheduleRepositoryTest {
     @Test fun scheduleAndPreferencesSurviveRepositoryRecreation() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        context.getSharedPreferences("liquid_schedule", 0).edit().clear().commit()
+        val context: Context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("liquid_schedule", Context.MODE_PRIVATE).edit().clear().commit()
         val first = ScheduleRepository(context)
         val edited = first.load().days.toMutableMap()
-        edited[DayOfWeek.MONDAY] = com.liquidschedule.domain.DaySchedule(
-            listOf(Lesson("Алгебра", LocalTime.of(9, 15), 45, 7, "204"))
-        )
-        first.save(com.liquidschedule.domain.Schedule(edited))
+        edited[DayOfWeek.MONDAY] = DaySchedule(listOf(Lesson("Алгебра", LocalTime.of(9, 15), 45, 7, "204")))
+        first.save(Schedule(edited))
         first.setTheme(WidgetTheme.NEON)
         first.setNotificationsEnabled(true)
 
