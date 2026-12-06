@@ -38,12 +38,11 @@ object LiquidGlassRenderer {
             WidgetTheme.LIQUID_GLASS -> intArrayOf(0xC8243D57.toInt(), 0xAE1B2E46.toInt(), 0xCF0D1B2C.toInt())
             WidgetTheme.MIDNIGHT -> intArrayOf(0xCC27354D.toInt(), 0xB717263B.toInt(), 0xD10B1321.toInt())
             WidgetTheme.NEON -> intArrayOf(0xCA252C50.toInt(), 0xB7211B40.toInt(), 0xCF10162D.toInt())
+            WidgetTheme.AURORA -> intArrayOf(0xC823524E.toInt(), 0xAE163B3C.toInt(), 0xCF0A2028.toInt())
+            WidgetTheme.ROSE_QUARTZ -> intArrayOf(0xC84E3658.toInt(), 0xAE36253F.toInt(), 0xCF201729.toInt())
+            WidgetTheme.ARCTIC -> intArrayOf(0xC83E5261.toInt(), 0xAE243746.toInt(), 0xCF101F2A.toInt())
         }
-        val accent = when (theme) {
-            WidgetTheme.LIQUID_GLASS -> 0xFF8DD7FF.toInt()
-            WidgetTheme.MIDNIGHT -> 0xFF9BBDEB.toInt()
-            WidgetTheme.NEON -> 0xFFC293FF.toInt()
-        }
+        val accent = accentColor(theme)
         val save = canvas.save()
         val shape = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
         canvas.clipPath(shape)
@@ -118,11 +117,7 @@ object LiquidGlassRenderer {
             val shader = existing ?: RuntimeShader(AGSL).also { runtimeShaderObject = it; runtimeShaderTheme = theme }
             val width = rect.width().coerceAtLeast(1f)
             val height = rect.height().coerceAtLeast(1f)
-            val accent = when (theme) {
-                WidgetTheme.LIQUID_GLASS -> 0xFF8DD7FF.toInt()
-                WidgetTheme.MIDNIGHT -> 0xFF9BBDEB.toInt()
-                WidgetTheme.NEON -> 0xFFC293FF.toInt()
-            }
+            val accent = accentColor(theme)
             shader.setFloatUniform("uResolution", width, height)
             shader.setFloatUniform("uAccent", Color.red(accent) / 255f, Color.green(accent) / 255f, Color.blue(accent) / 255f)
             runtimePaint.shader = shader
@@ -156,6 +151,15 @@ object LiquidGlassRenderer {
         val canvas = Canvas(bitmap)
         drawSurface(canvas, RectF(0f, 0f, width.toFloat(), height.toFloat()), 24f * density, density, theme)
         return bitmap
+    }
+
+    fun accentColor(theme: WidgetTheme): Int = when (theme) {
+        WidgetTheme.LIQUID_GLASS -> 0xFF8DD7FF.toInt()
+        WidgetTheme.MIDNIGHT -> 0xFF9BBDEB.toInt()
+        WidgetTheme.NEON -> 0xFFC293FF.toInt()
+        WidgetTheme.AURORA -> 0xFF7DE5C2.toInt()
+        WidgetTheme.ROSE_QUARTZ -> 0xFFFFA6D1.toInt()
+        WidgetTheme.ARCTIC -> 0xFFA5E8F5.toInt()
     }
 
     private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)

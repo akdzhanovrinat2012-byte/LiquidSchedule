@@ -118,6 +118,8 @@ class ScheduleRepository(context: Context) {
     fun setNotificationsEnabled(enabled: Boolean) { prefs.edit().putBoolean(KEY_NOTIFICATIONS, enabled).apply() }
     fun lockCardEnabled(): Boolean = prefs.getBoolean(KEY_LOCK_CARD, false)
     fun setLockCardEnabled(enabled: Boolean) { prefs.edit().putBoolean(KEY_LOCK_CARD, enabled).apply() }
+    fun animationsEnabled(): Boolean = prefs.getBoolean(KEY_ANIMATIONS, true)
+    fun setAnimationsEnabled(enabled: Boolean) { prefs.edit().putBoolean(KEY_ANIMATIONS, enabled).apply() }
     fun mealNotificationsEnabled(): Boolean = routineItems().any { it.isMeal && it.reminderEnabled }
 
     fun restoreDefaults(): Schedule = loadBundledDefaults().also(::save)
@@ -130,5 +132,6 @@ class ScheduleRepository(context: Context) {
         private const val KEY_THEME = "widget_theme"
         private const val KEY_NOTIFICATIONS = "notifications_enabled"
         private const val KEY_LOCK_CARD = "lock_card_enabled"
+        private const val KEY_ANIMATIONS = "ui_animations_enabled"
     }
 }

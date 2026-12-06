@@ -27,14 +27,16 @@ class ScheduleRepositoryTest {
         val edited = first.load().days.toMutableMap()
         edited[DayOfWeek.MONDAY] = DaySchedule(listOf(Lesson("Алгебра", LocalTime.of(9, 15), 45, 7, "204")))
         first.save(Schedule(edited))
-        first.setTheme(WidgetTheme.NEON)
         first.setNotificationsEnabled(true)
+        first.setTheme(WidgetTheme.AURORA)
+        first.setAnimationsEnabled(false)
 
         val restored = ScheduleRepository(context)
         assertEquals("Алгебра", restored.load()[DayOfWeek.MONDAY].lessons.single().subject)
         assertEquals(LocalTime.of(9, 15), restored.load()[DayOfWeek.MONDAY].lessons.single().start)
-        assertEquals(WidgetTheme.NEON, restored.theme())
+        assertEquals(WidgetTheme.AURORA, restored.theme())
         assertTrue(restored.notificationsEnabled())
+        assertTrue(!restored.animationsEnabled())
 
         val defaults = restored.restoreDefaults()
         assertEquals(6, defaults[DayOfWeek.THURSDAY].lessons.size)

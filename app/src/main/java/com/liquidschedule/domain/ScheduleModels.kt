@@ -36,4 +36,4 @@ data class RoutineItem(
     val reminderEnabled: Boolean = true
 )
 
-enum class WidgetTheme { LIQUID_GLASS, MIDNIGHT, NEON }
+enum class WidgetTheme { LIQUID_GLASS, MIDNIGHT, NEON, AURORA, ROSE_QUARTZ, ARCTIC }

@@ -25,6 +25,7 @@ import com.liquidschedule.domain.ScheduleEngine
 import com.liquidschedule.domain.WidgetTheme
 import com.liquidschedule.graphics.LiquidBackdropDrawable
 import com.liquidschedule.graphics.LiquidGlassPanel
+import com.liquidschedule.graphics.LiquidGlassRenderer
 import com.liquidschedule.notifications.DailyRoutineScheduler
 import com.liquidschedule.notifications.LockScreenCard
 import com.liquidschedule.notifications.ReminderScheduler
@@ -48,10 +49,25 @@ class MainActivity : Activity() {
     private var selectedCalendarDate = LocalDate.now()
     private val ru = Locale("ru")
     private val uiHandler = Handler(Looper.getMainLooper())
+    private var lastRenderedDate = LocalDate.now()
+    private var lastAnimatedPage: Page? = null
+    private var activeTheme = WidgetTheme.LIQUID_GLASS
+    private var activeAccent = 0xFF8DD7FF.toInt()
+    private var liveTimeLabel: TextView? = null
+    private var liveStatusLabel: TextView? = null
+    private var liveLessonLabel: TextView? = null
+    private var liveCountdownLabel: TextView? = null
+    private var liveDayProgressLabel: TextView? = null
+    private var liveLessonProgress: ProgressBar? = null
+    private var liveDayProgress: ProgressBar? = null
+    private val accent: Int get() = activeAccent
     private val previewTicker = object : Runnable {
         override fun run() {
-            if (page == Page.HOME || page == Page.CALENDAR) render()
-            uiHandler.postDelayed(this, 30_000L)
+            if (::repository.isInitialized) {
+                if (LocalDate.now() != lastRenderedDate) render(animate = false)
+                else if (page == Page.HOME) refreshLiveHome()
+            }
+            uiHandler.postDelayed(this, 60_000L)
         }
     }
 
@@ -60,24 +76,32 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = ScheduleRepository(this)
-        render()
+        render(animate = false)
     }
 
     override fun onResume() {
         super.onResume()
         if (::repository.isInitialized) {
-            render()
+            if (LocalDate.now() != lastRenderedDate) render(animate = false) else refreshLiveHome()
             DailyRoutineScheduler.scheduleNext(this)
             LockScreenCard.schedule(this)
             LockScreenCard.show(this)
         }
         uiHandler.removeCallbacks(previewTicker)
-        uiHandler.postDelayed(previewTicker, 30_000L)
+        uiHandler.postDelayed(previewTicker, 60_000L)
     }
 
     override fun onPause() {
         uiHandler.removeCallbacks(previewTicker)
         super.onPause()
+    }
+
+    @Deprecated("Framework back callback remains compatible with the app's minimum SDK")
+    override fun onBackPressed() {
+        if (page != Page.HOME) {
+            page = Page.HOME
+            render()
+        } else super.onBackPressed()
     }
 
     @Deprecated("Uses the framework runtime-permission callback for POST_NOTIFICATIONS")
@@ -90,8 +114,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun render() {
+    private fun render(animate: Boolean = true) {
         val previousScrollY = if (::scroll.isInitialized) scroll.scrollY else 0
+        lastRenderedDate = LocalDate.now()
+        activeTheme = repository.theme()
+        activeAccent = LiquidGlassRenderer.accentColor(activeTheme)
+        liveTimeLabel = null; liveStatusLabel = null; liveLessonLabel = null; liveCountdownLabel = null
+        liveDayProgressLabel = null; liveLessonProgress = null; liveDayProgress = null
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = LiquidBackdropDrawable(resources.displayMetrics.density)
@@ -128,6 +157,41 @@ class MainActivity : Activity() {
             Page.SETTINGS -> buildSettings()
         }
         if (page == Page.HOME && previousScrollY > 0) scroll.post { scroll.scrollTo(0, previousScrollY) }
+        if (animate && repository.animationsEnabled()) animatePageEntrance(root)
+        lastAnimatedPage = page
+    }
+
+    private fun animatePageEntrance(root: View) {
+        val previous = lastAnimatedPage
+        val direction = if (previous == null || page.ordinal >= previous.ordinal) 1 else -1
+        root.alpha = 0f
+        root.translationX = dp(12 * direction).toFloat()
+        root.animate().alpha(1f).translationX(0f).setDuration(240L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f)).start()
+        val children = (0 until content.childCount).map(content::getChildAt)
+        children.forEachIndexed { index, child ->
+            if (index >= 8) { child.alpha = 1f; child.translationY = 0f; return@forEachIndexed }
+            child.alpha = 0f
+            child.translationY = dp(12).toFloat()
+            child.animate().alpha(1f).translationY(0f)
+                .setStartDelay((index * 28L).coerceAtMost(196L))
+                .setDuration(260L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .start()
+        }
+    }
+
+    private fun refreshLiveHome() {
+        if (page != Page.HOME || liveTimeLabel == null) return
+        val now = ZonedDateTime.now()
+        val state = ScheduleEngine.calculate(now, repository.scheduleFor(now.toLocalDate()))
+        liveTimeLabel?.text = now.format(DateTimeFormatter.ofPattern("HH:mm", ru))
+        liveStatusLabel?.text = state.status
+        liveLessonLabel?.text = state.lesson
+        liveCountdownLabel?.text = state.countdown
+        liveLessonProgress?.setProgress(state.lessonProgress, true)
+        liveDayProgress?.setProgress(state.dayProgress, true)
+        liveDayProgressLabel?.text = "${state.dayProgress}%"
     }
 
     private fun buildHome() {
@@ -136,15 +200,18 @@ class MainActivity : Activity() {
         val state = ScheduleEngine.calculate(now, plan)
         val date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", ru)).replaceFirstChar { it.titlecase(ru) }
         val hero = panel()
-        addText(hero, "LIQUID SCHEDULE  ·  LIVE WIDGET PREVIEW", 9f, BLUE, true)
-        addText(hero, "${now.format(DateTimeFormatter.ofPattern("HH:mm", ru))}", 42f, WHITE, true, top = 5)
+        addText(hero, "LIQUID SCHEDULE  ·  LIVE WIDGET PREVIEW", 9f, accent, true)
+        liveTimeLabel = addText(hero, "${now.format(DateTimeFormatter.ofPattern("HH:mm", ru))}", 42f, WHITE, true, top = 5)
         addText(hero, date, 14f, MUTED)
-        addText(hero, state.status, 11f, BLUE, true, top = 20)
-        addText(hero, state.lesson, 22f, WHITE, true, top = 4)
-        addText(hero, state.countdown, 13f, MUTED, top = 4)
-        hero.addView(progress(state.lessonProgress), LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(15) })
-        rowLabel(hero, "ПРОГРЕСС УЧЕБНОГО ДНЯ", "${state.dayProgress}%", top = 12)
-        hero.addView(progress(state.dayProgress), LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(7) })
+        liveStatusLabel = addText(hero, state.status, 11f, accent, true, top = 20)
+        liveLessonLabel = addText(hero, state.lesson, 22f, WHITE, true, top = 4)
+        liveCountdownLabel = addText(hero, state.countdown, 13f, MUTED, top = 4)
+        liveLessonProgress = progress(state.lessonProgress)
+        hero.addView(liveLessonProgress, LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(15) })
+        val dayProgressRow = rowLabel(hero, "ПРОГРЕСС УЧЕБНОГО ДНЯ", "${state.dayProgress}%", top = 12)
+        liveDayProgressLabel = dayProgressRow.getChildAt(1) as TextView
+        liveDayProgress = progress(state.dayProgress)
+        hero.addView(liveDayProgress, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(7) })
         content.addView(hero)
 
         sectionTitle("РАСПИСАНИЕ СЕГОДНЯ", if (plan.lessons.isEmpty()) "Нет уроков" else "${plan.lessons.size} уроков")
@@ -155,7 +222,7 @@ class MainActivity : Activity() {
             val line = panel(padding = 14)
             val end = lesson.start.plusMinutes(lesson.durationMinutes.toLong())
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val time = TextView(this).apply { text = "${lesson.start}\n${end}"; textSize = 12f; setTextColor(BLUE); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER }
+            val time = TextView(this).apply { text = "${lesson.start}\n${end}"; textSize = 12f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER }
             row.addView(time, LinearLayout.LayoutParams(dp(58), -2))
             val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
             addText(info, lesson.subject.ifBlank { "Урок ${index + 1}" }, 15f, WHITE, true)
@@ -263,7 +330,7 @@ class MainActivity : Activity() {
     private fun buildCalendar() {
         pageHeading("Календарь", "Личные даты, дополнительные занятия и счётчик до каникул.")
         val holidayCard = panel()
-        addText(holidayCard, "ДО КАНИКУЛ", 10f, BLUE, true)
+        addText(holidayCard, "ДО КАНИКУЛ", 10f, accent, true)
         val holiday = repository.holiday()
         if (holiday == null) {
             addText(holidayCard, "Дата каникул не задана", 17f, WHITE, true, top = 7)
@@ -277,7 +344,7 @@ class MainActivity : Activity() {
                 remaining > 0 -> "$remaining ${dayWord(remaining)} осталось"
                 remaining == 0L -> "Каникулы начинаются сегодня"
                 else -> "Дата прошла — выберите следующий период"
-            }, 16f, BLUE, true, top = 8)
+            }, 16f, accent, true, top = 8)
         }
         holidayCard.addView(pillButton(if (holiday == null) "ЗАДАТЬ ДАТУ КАНИКУЛ" else "ИЗМЕНИТЬ ДАТУ") {
             showDatePicker(holiday?.date ?: LocalDate.now()) { picked ->
@@ -290,7 +357,7 @@ class MainActivity : Activity() {
         content.addView(holidayCard)
 
         val agenda = panel()
-        addText(agenda, "ДАТА И РАСПИСАНИЕ", 10f, BLUE, true)
+        addText(agenda, "ДАТА И РАСПИСАНИЕ", 10f, accent, true)
         val dateTitle = selectedCalendarDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", ru))
             .replaceFirstChar { it.titlecase(ru) }
         addText(agenda, dateTitle, 17f, WHITE, true, top = 6)
@@ -330,7 +397,7 @@ class MainActivity : Activity() {
     }
 
     private fun sectionInCard(parent: LinearLayout, title: String) {
-        addText(parent, title.uppercase(ru), 9f, BLUE, true, top = 12)
+        addText(parent, title.uppercase(ru), 9f, accent, true, top = 12)
     }
 
     private fun addExtraClass() {
@@ -379,7 +446,7 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             addText(labels, item.title, 15f, WHITE, true)
-            addText(labels, "${item.time}  ·  ${if (item.isMeal) "ПРИЁМ ПИЩИ" else "РАСПОРЯДОК"}", 10f, BLUE, top = 4)
+            addText(labels, "${item.time}  ·  ${if (item.isMeal) "ПРИЁМ ПИЩИ" else "РАСПОРЯДОК"}", 10f, accent, top = 4)
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             val reminder = Switch(this).apply { isChecked = item.reminderEnabled; text = "" }
             reminder.setOnCheckedChangeListener { _, enabled -> updateRoutineReminder(item, enabled) }
@@ -441,27 +508,42 @@ class MainActivity : Activity() {
     }
 
     private fun buildAppearance() {
-        pageHeading("Внешний вид", "Три варианта оформления стеклянного виджета. Выбор сразу применяется на главный экран.")
-        val current = repository.theme()
+        pageHeading("Внешний вид", "Шесть тщательно подобранных палитр. Выбор сразу меняет стекло, акценты и виджет.")
+        val current = activeTheme
         listOf(
-            WidgetTheme.LIQUID_GLASS to ("Liquid Glass" to "Холодные отражения, стеклянный блик и тонкая светящаяся кромка"),
-            WidgetTheme.MIDNIGHT to ("Midnight" to "Глубокие ночные оттенки и спокойные контрастные подписи"),
-            WidgetTheme.NEON to ("Neon" to "Неоновые голубые и фиолетовые световые акценты")
+            WidgetTheme.LIQUID_GLASS to ("Liquid Glass" to "Ледяной блик, глубина и светящаяся кромка"),
+            WidgetTheme.MIDNIGHT to ("Midnight" to "Мягкие стальные отблески в тёмной ночной палитре"),
+            WidgetTheme.NEON to ("Neon" to "Электрический сине-фиолетовый свет"),
+            WidgetTheme.AURORA to ("Aurora" to "Северное сияние: глубокая бирюза и мягкая мята"),
+            WidgetTheme.ROSE_QUARTZ to ("Rose Quartz" to "Дымчатый аметист с розовым перламутровым бликом"),
+            WidgetTheme.ARCTIC to ("Arctic" to "Холодный серебристый лёд с акцентом на циан")
         ).forEach { (theme, copy) ->
             val card = panel(); val selected = theme == current
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val dot = TextView(this).apply { text = if (selected) "◉" else "○"; textSize = 22f; setTextColor(if (selected) BLUE else MUTED) }
+            val dot = TextView(this).apply { text = if (selected) "●" else "○"; textSize = 21f; setTextColor(LiquidGlassRenderer.accentColor(theme)) }
             row.addView(dot, LinearLayout.LayoutParams(dp(34), -2))
             val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            addText(labels, copy.first, 17f, WHITE, true); addText(labels, copy.second, 12f, MUTED, top = 4)
+            addText(labels, copy.first, 17f, WHITE, true)
+            addText(labels, copy.second, 12f, MUTED, top = 4)
+            if (selected) addText(labels, "АКТИВНЫЙ СТИЛЬ", 9f, LiquidGlassRenderer.accentColor(theme), true, top = 6)
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f)); card.addView(row)
-            card.setOnClickListener { repository.setTheme(theme); refreshWidgets(); render() }
+            val stripe = View(this).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, themePreviewColors(theme)
+                ).apply { cornerRadius = dp(4).toFloat() }
+            }
+            card.addView(stripe, LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(12) })
+            card.isClickable = true; card.isFocusable = true
+            card.foreground = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x22FFFFFF), null, rounded(Color.WHITE, 22, Color.TRANSPARENT)
+            )
+            card.setOnClickListener { if (activeTheme != theme) { repository.setTheme(theme); refreshWidgets(); render() } }
             content.addView(card)
         }
         val now = ZonedDateTime.now()
         val live = ScheduleEngine.calculate(now, repository.scheduleFor(now.toLocalDate()))
         val preview = panel(padding = 16)
-        addText(preview, "LIQUID SCHEDULE  ·  ${now.format(DateTimeFormatter.ofPattern("HH:mm", ru))}", 10f, BLUE, true)
+        addText(preview, "LIQUID SCHEDULE  ·  ${now.format(DateTimeFormatter.ofPattern("HH:mm", ru))}", 10f, accent, true)
         addText(preview, "${live.status}  ·  ${live.lesson}", 16f, WHITE, true, top = 8)
         addText(preview, live.countdown, 12f, MUTED, top = 4)
         preview.addView(progress(live.lessonProgress), LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(10) })
@@ -475,6 +557,13 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         content.addView(pillButton("РАСПОРЯДОК И ПРИЁМЫ ПИЩИ") { page = Page.ROUTINE; render() },
             LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
+
+        val motion = panel()
+        addSettingToggle(motion, "Плавные анимации", "Переходы между разделами и мягкое появление карточек", repository.animationsEnabled()) { enabled ->
+            repository.setAnimationsEnabled(enabled)
+            Toast.makeText(this, if (enabled) "Анимации включены" else "Анимации выключены", Toast.LENGTH_SHORT).show()
+        }
+        content.addView(motion)
 
         val school = panel()
         addSettingToggle(school, "Напоминание о занятиях", "За 5 минут до первого урока", repository.notificationsEnabled()) { enabled ->
@@ -500,7 +589,7 @@ class MainActivity : Activity() {
 
         val about = panel()
         addText(about, "LIQUID SCHEDULE 2.0", 17f, WHITE, true)
-        addText(about, "Нативное приложение и интерактивный виджет · все расписания хранятся локально.", 12f, BLUE, top = 5)
+        addText(about, "Нативное приложение и интерактивный виджет · все расписания хранятся локально.", 12f, accent, top = 5)
         addText(about, "На виджете используется предварительно отрисованная shader-поверхность с криволинейными бликами, градиентами и двойной кромкой. Android RemoteViews не позволяет приложению сэмплировать обои или произвольно искажать фон под виджетом, поэтому аппаратно-зависимая рефракция ограничена возможностями лаунчера.", 11f, MUTED, top = 9)
         addText(about, "OriginOS и Samsung One UI могут показывать системные уведомления и/или предлагать собственные lock-screen механизмы. Универсальная установка стороннего виджета на экран блокировки не гарантируется.", 11f, MUTED, top = 8)
         content.addView(about)
@@ -519,17 +608,34 @@ class MainActivity : Activity() {
     }
 
     private fun bottomNavigation(): LinearLayout {
-        val nav = LiquidGlassPanel(this, resources.displayMetrics.density, repository.theme()).apply {
+        val nav = LiquidGlassPanel(this, resources.displayMetrics.density, activeTheme).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(dp(8), dp(7), dp(8), dp(14))
+            setPadding(dp(9), dp(6), dp(9), dp(8))
         }
-        listOf(Page.HOME to "Главная", Page.EDITOR to "Уроки", Page.CALENDAR to "Календарь", Page.SETTINGS to "Ещё").forEach { (target, label) ->
-            val button = TextView(this).apply {
-                text = label; textSize = 11f; gravity = Gravity.CENTER
-                setTextColor(if (page == target) BLUE else MUTED); setPadding(dp(5), dp(9), dp(5), dp(9))
-                setOnClickListener { page = target; render() }
+        val destinations = listOf(
+            Triple(Page.HOME, "⌂", "Главная"), Triple(Page.EDITOR, "◷", "Уроки"),
+            Triple(Page.CALENDAR, "▦", "Календарь"), Triple(Page.SETTINGS, "⋯", "Ещё")
+        )
+        destinations.forEach { (target, icon, label) ->
+            val selected = page == target || (target == Page.SETTINGS && page in setOf(Page.ROUTINE, Page.APPEARANCE))
+            val tab = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(dp(4), dp(5), dp(4), dp(5))
+                background = rounded(if (selected) 0x332D8BCC else Color.TRANSPARENT, 14,
+                    if (selected) 0x554FB5F2 else Color.TRANSPARENT)
+                isClickable = true; isFocusable = true
+                setOnClickListener { if (page != target) { page = target; render() } }
             }
-            nav.addView(button, LinearLayout.LayoutParams(0, -2, 1f))
+            val glyph = TextView(this).apply {
+                text = icon; textSize = 20f; gravity = Gravity.CENTER
+                setTextColor(if (selected) accent else MUTED)
+            }
+            val caption = TextView(this).apply {
+                text = label; textSize = 9f; gravity = Gravity.CENTER
+                setTextColor(if (selected) WHITE else MUTED); typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            }
+            tab.addView(glyph); tab.addView(caption)
+            nav.addView(tab, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
         }
         return nav
     }
@@ -543,42 +649,67 @@ class MainActivity : Activity() {
     private fun sectionTitle(title: String, detail: String) {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(20), dp(2), dp(9)) }
         val a = TextView(this).apply { text = title.uppercase(ru); textSize = 11f; letterSpacing = .09f; setTextColor(MUTED); typeface = Typeface.DEFAULT_BOLD }
-        val b = TextView(this).apply { text = detail; textSize = 11f; setTextColor(BLUE); gravity = Gravity.END }
+        val b = TextView(this).apply { text = detail; textSize = 11f; setTextColor(accent); gravity = Gravity.END }
         row.addView(a, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(b); content.addView(row)
     }
 
-    private fun panel(padding: Int = 18): LinearLayout = LiquidGlassPanel(this, resources.displayMetrics.density, repository.theme()).apply {
+    private fun panel(padding: Int = 18): LinearLayout = LiquidGlassPanel(this, resources.displayMetrics.density, activeTheme).apply {
         setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
         val params = LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(10); layoutParams = params
     }
 
-    private fun addText(parent: LinearLayout, text: String, size: Float, color: Int, bold: Boolean = false, top: Int = 0) {
+    private fun addText(parent: LinearLayout, text: String, size: Float, color: Int, bold: Boolean = false, top: Int = 0): TextView {
         val view = TextView(this).apply {
             this.text = text; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
             includeFontPadding = true; setLineSpacing(dp(2).toFloat(), 1f)
         }
         parent.addView(view, LinearLayout.LayoutParams(-1, -2).apply { if (top > 0) topMargin = dp(top) })
+        return view
     }
 
-    private fun rowLabel(parent: LinearLayout, label: String, value: String, top: Int = 0) {
+    private fun rowLabel(parent: LinearLayout, label: String, value: String, top: Int = 0): LinearLayout {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(top), 0, 0) }
         val a = TextView(this).apply { text = label; textSize = 9f; letterSpacing = .08f; setTextColor(MUTED) }
-        val b = TextView(this).apply { text = value; textSize = 10f; setTextColor(BLUE); gravity = Gravity.END }
+        val b = TextView(this).apply { text = value; textSize = 10f; setTextColor(accent); gravity = Gravity.END }
         row.addView(a, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(b)
         parent.addView(row)
+        return row
     }
 
     private fun progress(value: Int) = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-        max = 100; progress = value; progressTintList = android.content.res.ColorStateList.valueOf(BLUE)
+        max = 100; progress = value; progressTintList = android.content.res.ColorStateList.valueOf(accent)
         progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF31465D.toInt())
     }
 
     private fun pillButton(text: String, selected: Boolean = false, subtle: Boolean = false, action: () -> Unit): TextView = TextView(this).apply {
         this.text = text; textSize = if (text.length > 22) 10f else 11f; gravity = Gravity.CENTER
-        setTextColor(if (selected || !subtle) if (selected) WHITE else BLUE else MUTED)
+        setTextColor(if (selected || !subtle) if (selected) WHITE else accent else MUTED)
         typeface = Typeface.DEFAULT_BOLD; setPadding(dp(12), dp(8), dp(12), dp(8))
-        background = rounded(if (selected) 0xFF214666.toInt() else 0xFF101D2E.toInt(), 16, if (selected) 0x997ACBFF.toInt() else 0x554C6985)
+        val shape = rounded(if (selected) 0xFF214666.toInt() else 0xFF101D2E.toInt(), 16,
+            if (selected) accent else 0x554C6985)
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x335ABCF4), shape,
+            rounded(Color.WHITE, 16, Color.TRANSPARENT)
+        )
+        isClickable = true; isFocusable = true
+        setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(.98f).scaleY(.98f).setDuration(90L).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(140L).setInterpolator(android.view.animation.OvershootInterpolator(1.4f)).start()
+            }
+            false
+        }
         setOnClickListener { action() }
+    }
+
+    private fun themePreviewColors(theme: WidgetTheme): IntArray = when (theme) {
+        WidgetTheme.LIQUID_GLASS -> intArrayOf(0xFF123047.toInt(), 0xFF3D9BD4.toInt(), 0xFFD5F5FF.toInt())
+        WidgetTheme.MIDNIGHT -> intArrayOf(0xFF0C1728.toInt(), 0xFF314969.toInt(), 0xFFB6D1F1.toInt())
+        WidgetTheme.NEON -> intArrayOf(0xFF171630.toInt(), 0xFF734BD1.toInt(), 0xFF61DBFF.toInt())
+        WidgetTheme.AURORA -> intArrayOf(0xFF102D32.toInt(), 0xFF247A70.toInt(), 0xFF99F1CF.toInt())
+        WidgetTheme.ROSE_QUARTZ -> intArrayOf(0xFF2A1B31.toInt(), 0xFF875276.toInt(), 0xFFFFC0D8.toInt())
+        WidgetTheme.ARCTIC -> intArrayOf(0xFF142630.toInt(), 0xFF477D91.toInt(), 0xFFC4F6FF.toInt())
     }
 
     private fun horizontalRow() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -608,6 +739,5 @@ class MainActivity : Activity() {
     companion object {
         private val WHITE = Color.rgb(237, 246, 255)
         private val MUTED = Color.rgb(157, 178, 202)
-        private val BLUE = Color.rgb(115, 198, 255)
     }
 }

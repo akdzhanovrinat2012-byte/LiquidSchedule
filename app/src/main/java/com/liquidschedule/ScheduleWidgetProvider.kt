@@ -111,11 +111,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setImageViewBitmap(R.id.widget_glass_surface, WidgetGlassBitmapCache.get(
                     context, manager.getAppWidgetOptions(widgetId), theme
                 ))
-                views.setTextColor(R.id.widget_state, when (theme) {
-                    WidgetTheme.NEON -> 0xFFB58AFF.toInt()
-                    WidgetTheme.MIDNIGHT -> 0xFF9DC9F5.toInt()
-                    WidgetTheme.LIQUID_GLASS -> 0xFF77C8FF.toInt()
-                })
+                views.setTextColor(R.id.widget_state, LiquidGlassRenderer.accentColor(theme))
                 val options = manager.getAppWidgetOptions(widgetId)
                 val compact = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120) < 135
                 views.setViewVisibility(R.id.widget_day, if (compact) android.view.View.GONE else android.view.View.VISIBLE)

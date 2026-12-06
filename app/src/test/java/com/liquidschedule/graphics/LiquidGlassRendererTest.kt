@@ -14,4 +14,9 @@ class LiquidGlassRendererTest {
         assertEquals(180, bitmap.height)
         bitmap.recycle()
     }
+
+    @Test fun eachThemeHasItsOwnGlassAccent() {
+        val accents = WidgetTheme.values().map { LiquidGlassRenderer.accentColor(it) }.toSet()
+        assertEquals(6, accents.size)
+    }
 }
