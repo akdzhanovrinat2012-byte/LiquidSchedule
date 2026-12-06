@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Liquid Schedule</string>
     <string name="widget_description">Интерактивное расписание уроков и звонков</string>
+    <string name="app_logo_description">Логотип Liquid Schedule — капля и строки расписания</string>
 </resources>

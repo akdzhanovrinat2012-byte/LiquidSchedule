@@ -19,16 +19,24 @@ import kotlin.math.max
 object LiquidGlassRenderer {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
 
-    fun drawBackdrop(canvas: Canvas, width: Float, height: Float, density: Float) {
-        paint.shader = LinearGradient(0f, 0f, width * .85f, height,
-            intArrayOf(Color.rgb(7, 15, 29), Color.rgb(11, 27, 47), Color.rgb(5, 11, 21)), null, Shader.TileMode.CLAMP)
+    fun drawBackdrop(canvas: Canvas, width: Float, height: Float, density: Float, theme: WidgetTheme) {
+        val base = when (theme) {
+            WidgetTheme.LIQUID_GLASS -> intArrayOf(Color.rgb(7, 15, 29), Color.rgb(11, 27, 47), Color.rgb(5, 11, 21))
+            WidgetTheme.MIDNIGHT -> intArrayOf(Color.rgb(8, 13, 24), Color.rgb(19, 28, 43), Color.rgb(5, 8, 15))
+            WidgetTheme.NEON -> intArrayOf(Color.rgb(11, 10, 27), Color.rgb(24, 17, 44), Color.rgb(7, 8, 20))
+            WidgetTheme.AURORA -> intArrayOf(Color.rgb(5, 19, 24), Color.rgb(10, 34, 38), Color.rgb(4, 12, 19))
+            WidgetTheme.ROSE_QUARTZ -> intArrayOf(Color.rgb(19, 11, 25), Color.rgb(39, 20, 39), Color.rgb(12, 8, 18))
+            WidgetTheme.ARCTIC -> intArrayOf(Color.rgb(7, 17, 25), Color.rgb(19, 36, 48), Color.rgb(5, 12, 19))
+        }
+        val glow = accentColor(theme)
+        paint.shader = LinearGradient(0f, 0f, width * .85f, height, base, null, Shader.TileMode.CLAMP)
         paint.style = Paint.Style.FILL
         canvas.drawRect(0f, 0f, width, height, paint)
         paint.shader = RadialGradient(width * .93f, height * .08f, max(width, height) * .88f,
-            intArrayOf(0x66398DD4, 0x253D8BC5, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            intArrayOf(withAlpha(glow, 92), withAlpha(glow, 28), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, width, height, paint)
         paint.shader = RadialGradient(width * .02f, height * .8f, width * .65f,
-            intArrayOf(0x222D74B0, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            intArrayOf(withAlpha(glow, 30), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, width, height, paint)
         paint.shader = null
     }
@@ -165,8 +173,8 @@ object LiquidGlassRenderer {
     private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)
 }
 
-class LiquidBackdropDrawable(private val density: Float) : Drawable() {
-    override fun draw(canvas: Canvas) = LiquidGlassRenderer.drawBackdrop(canvas, bounds.width().toFloat(), bounds.height().toFloat(), density)
+class LiquidBackdropDrawable(private val density: Float, private val theme: WidgetTheme) : Drawable() {
+    override fun draw(canvas: Canvas) = LiquidGlassRenderer.drawBackdrop(canvas, bounds.width().toFloat(), bounds.height().toFloat(), density, theme)
     override fun setAlpha(alpha: Int) = Unit
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
     @Suppress("DEPRECATION") override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE

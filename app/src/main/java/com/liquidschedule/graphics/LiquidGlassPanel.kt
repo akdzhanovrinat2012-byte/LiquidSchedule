@@ -12,7 +12,7 @@ import com.liquidschedule.domain.WidgetTheme
 class LiquidGlassPanel(
     context: Context,
     private val density: Float,
-    private val theme: WidgetTheme
+    private var theme: WidgetTheme
 ) : LinearLayout(context) {
     init {
         orientation = VERTICAL
@@ -25,6 +25,13 @@ class LiquidGlassPanel(
         clipToOutline = true
         clipToPadding = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    fun updateTheme(theme: WidgetTheme) {
+        if (this.theme != theme) {
+            this.theme = theme
+            invalidate()
+        }
     }
 
     override fun onDraw(canvas: Canvas) {

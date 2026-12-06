@@ -44,14 +44,21 @@ class MainActivity : Activity() {
     private lateinit var repository: ScheduleRepository
     private lateinit var content: LinearLayout
     private lateinit var scroll: ScrollView
+    private lateinit var pageHost: FrameLayout
+    private lateinit var bottomNavPanel: LiquidGlassPanel
+    private var rootView: LinearLayout? = null
+    private var currentPageScroll: ScrollView? = null
+    private var displayedPage: Page? = null
+    private val pageScrollPositions = mutableMapOf<Page, Int>()
+    private val navTabs = mutableMapOf<Page, LinearLayout>()
     private var page = Page.HOME
     private var selectedDay = DayOfWeek.MONDAY
     private var selectedCalendarDate = LocalDate.now()
     private val ru = Locale("ru")
     private val uiHandler = Handler(Looper.getMainLooper())
     private var lastRenderedDate = LocalDate.now()
-    private var lastAnimatedPage: Page? = null
     private var activeTheme = WidgetTheme.LIQUID_GLASS
+    private var appliedBackdropTheme: WidgetTheme? = null
     private var activeAccent = 0xFF8DD7FF.toInt()
     private var liveTimeLabel: TextView? = null
     private var liveStatusLabel: TextView? = null
@@ -76,6 +83,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = ScheduleRepository(this)
+        applyThemeAccents(repository.theme())
         render(animate = false)
     }
 
@@ -115,27 +123,87 @@ class MainActivity : Activity() {
     }
 
     private fun render(animate: Boolean = true) {
-        val previousScrollY = if (::scroll.isInitialized) scroll.scrollY else 0
         lastRenderedDate = LocalDate.now()
         activeTheme = repository.theme()
         activeAccent = LiquidGlassRenderer.accentColor(activeTheme)
         liveTimeLabel = null; liveStatusLabel = null; liveLessonLabel = null; liveCountdownLabel = null
         liveDayProgressLabel = null; liveLessonProgress = null; liveDayProgress = null
+
+        val firstRender = rootView == null
+        val root = rootView ?: createRoot().also { rootView = it }
+        if (appliedBackdropTheme != activeTheme) {
+            root.background = LiquidBackdropDrawable(resources.displayMetrics.density, activeTheme)
+            appliedBackdropTheme = activeTheme
+        }
+        bottomNavPanel.updateTheme(activeTheme)
+        val previousPage = displayedPage
+        val oldScroll = currentPageScroll
+        if (oldScroll != null && previousPage != null) pageScrollPositions[previousPage] = oldScroll.scrollY
+
+        // Drop any interrupted outgoing page first; keep just the currently displayed page for crossfade.
+        val keep = oldScroll
+        (0 until pageHost.childCount).map(pageHost::getChildAt).filter { it !== keep }.forEach { outgoing ->
+            outgoing.animate().cancel()
+            pageHost.removeView(outgoing)
+        }
+
+        scroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(14)) }
+        scroll.addView(content)
+        when (page) {
+            Page.HOME -> buildHome()
+            Page.EDITOR -> buildEditor()
+            Page.CALENDAR -> buildCalendar()
+            Page.ROUTINE -> buildRoutine()
+            Page.APPEARANCE -> buildAppearance()
+            Page.SETTINGS -> buildSettings()
+        }
+        pageHost.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        val restoreY = if (previousPage == page) oldScroll?.scrollY ?: 0 else pageScrollPositions[page] ?: 0
+        if (restoreY > 0) scroll.post { scroll.scrollTo(0, restoreY) }
+        currentPageScroll = scroll
+        displayedPage = page
+        refreshNavigationSelection()
+
+        val shouldAnimate = animate && oldScroll != null && repository.animationsEnabled()
+        if (shouldAnimate) animatePageTransition(oldScroll, scroll, previousPage)
+        else {
+            oldScroll?.let { pageHost.removeView(it) }
+            scroll.alpha = 1f
+            scroll.translationX = 0f
+        }
+        if (firstRender) setContentView(root)
+    }
+
+    private fun createRoot(): LinearLayout {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = LiquidBackdropDrawable(resources.displayMetrics.density)
+            background = LiquidBackdropDrawable(resources.displayMetrics.density, activeTheme)
         }
-        val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(20), dp(20), dp(8)) }
+        appliedBackdropTheme = activeTheme
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(4))
+        }
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(12))
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_liquid_schedule_mark)
+            contentDescription = getString(R.string.app_logo_description)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        brandRow.addView(logo, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(10) })
         val brand = TextView(this).apply {
             text = "LIQUID  /  SCHEDULE 2.0"
             textSize = 12f; letterSpacing = .16f; setTextColor(Color.rgb(132, 193, 233)); typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(4), 0, dp(16))
         }
-        shell.addView(brand)
-        scroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false }
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(14)) }
-        scroll.addView(content)
-        shell.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        brandRow.addView(brand)
+        shell.addView(brandRow)
+        pageHost = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        shell.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(shell, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottomNavigation(), LinearLayout.LayoutParams(-1, -2))
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -147,37 +215,33 @@ class MainActivity : Activity() {
             }
             insets
         }
-        setContentView(root)
-        when (page) {
-            Page.HOME -> buildHome()
-            Page.EDITOR -> buildEditor()
-            Page.CALENDAR -> buildCalendar()
-            Page.ROUTINE -> buildRoutine()
-            Page.APPEARANCE -> buildAppearance()
-            Page.SETTINGS -> buildSettings()
-        }
-        if (page == Page.HOME && previousScrollY > 0) scroll.post { scroll.scrollTo(0, previousScrollY) }
-        if (animate && repository.animationsEnabled()) animatePageEntrance(root)
-        lastAnimatedPage = page
+        return root
     }
 
-    private fun animatePageEntrance(root: View) {
-        val previous = lastAnimatedPage
-        val direction = if (previous == null || page.ordinal >= previous.ordinal) 1 else -1
-        root.alpha = 0f
-        root.translationX = dp(12 * direction).toFloat()
-        root.animate().alpha(1f).translationX(0f).setDuration(240L)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f)).start()
-        val children = (0 until content.childCount).map(content::getChildAt)
-        children.forEachIndexed { index, child ->
-            if (index >= 8) { child.alpha = 1f; child.translationY = 0f; return@forEachIndexed }
-            child.alpha = 0f
-            child.translationY = dp(12).toFloat()
-            child.animate().alpha(1f).translationY(0f)
-                .setStartDelay((index * 28L).coerceAtMost(196L))
-                .setDuration(260L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
-                .start()
+    private fun animatePageTransition(oldPage: ScrollView, newPage: ScrollView, previousPage: Page?) {
+        val direction = if (previousPage == null || page.ordinal >= previousPage.ordinal) 1 else -1
+        oldPage.isEnabled = false
+        newPage.alpha = 0f
+        newPage.translationX = dp(8 * direction).toFloat()
+        val interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+        oldPage.animate().alpha(0f).translationX(dp(-5 * direction).toFloat())
+            .setDuration(180L).setInterpolator(interpolator)
+            .withEndAction { if (oldPage.parent === pageHost) pageHost.removeView(oldPage) }
+            .start()
+        newPage.animate().alpha(1f).translationX(0f)
+            .setDuration(210L).setInterpolator(interpolator).start()
+    }
+
+    private fun refreshNavigationSelection() {
+        navTabs.forEach { (target, tab) ->
+            val selected = page == target || (target == Page.SETTINGS && page in setOf(Page.ROUTINE, Page.APPEARANCE))
+            tab.background = rounded(if (selected) withAlpha(accent, 42) else Color.TRANSPARENT, 14,
+                if (selected) withAlpha(accent, 120) else Color.TRANSPARENT)
+            (tab.getChildAt(0) as? TextView)?.setTextColor(if (selected) accent else MUTED)
+            (tab.getChildAt(1) as? TextView)?.apply {
+                setTextColor(if (selected) WHITE else MUTED)
+                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            }
         }
     }
 
@@ -448,7 +512,7 @@ class MainActivity : Activity() {
             addText(labels, item.title, 15f, WHITE, true)
             addText(labels, "${item.time}  ·  ${if (item.isMeal) "ПРИЁМ ПИЩИ" else "РАСПОРЯДОК"}", 10f, accent, top = 4)
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            val reminder = Switch(this).apply { isChecked = item.reminderEnabled; text = "" }
+            val reminder = Switch(this).apply { isChecked = item.reminderEnabled; text = ""; tintSwitch(this) }
             reminder.setOnCheckedChangeListener { _, enabled -> updateRoutineReminder(item, enabled) }
             row.addView(reminder)
             card.addView(row)
@@ -537,7 +601,14 @@ class MainActivity : Activity() {
             card.foreground = android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x22FFFFFF), null, rounded(Color.WHITE, 22, Color.TRANSPARENT)
             )
-            card.setOnClickListener { if (activeTheme != theme) { repository.setTheme(theme); refreshWidgets(); render() } }
+            card.setOnClickListener {
+                if (activeTheme != theme) {
+                    repository.setTheme(theme)
+                    applyThemeAccents(theme)
+                    refreshWidgets()
+                    render()
+                }
+            }
             content.addView(card)
         }
         val now = ZonedDateTime.now()
@@ -601,17 +672,25 @@ class MainActivity : Activity() {
         addText(labels, title, 15f, WHITE, true)
         addText(labels, subtitle, 11f, MUTED, top = 4)
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        val toggle = Switch(this).apply { isChecked = checked }
+        val toggle = Switch(this).apply { isChecked = checked; tintSwitch(this) }
         toggle.setOnCheckedChangeListener { _, enabled -> onChange(enabled) }
         row.addView(toggle)
         parent.addView(row)
     }
 
+    private fun tintSwitch(toggle: Switch) {
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf(-android.R.attr.state_checked))
+        toggle.thumbTintList = android.content.res.ColorStateList(states, intArrayOf(accent, 0xFF9AA9B9.toInt()))
+        toggle.trackTintList = android.content.res.ColorStateList(states, intArrayOf(withAlpha(accent, 136), 0x66788A9B))
+    }
+
     private fun bottomNavigation(): LinearLayout {
+        navTabs.clear()
         val nav = LiquidGlassPanel(this, resources.displayMetrics.density, activeTheme).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(9), dp(6), dp(9), dp(8))
         }
+        bottomNavPanel = nav
         val destinations = listOf(
             Triple(Page.HOME, "⌂", "Главная"), Triple(Page.EDITOR, "◷", "Уроки"),
             Triple(Page.CALENDAR, "▦", "Календарь"), Triple(Page.SETTINGS, "⋯", "Ещё")
@@ -621,11 +700,12 @@ class MainActivity : Activity() {
             val tab = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(dp(4), dp(5), dp(4), dp(5))
-                background = rounded(if (selected) 0x332D8BCC else Color.TRANSPARENT, 14,
-                    if (selected) 0x554FB5F2 else Color.TRANSPARENT)
+                background = rounded(if (selected) withAlpha(accent, 42) else Color.TRANSPARENT, 14,
+                    if (selected) withAlpha(accent, 120) else Color.TRANSPARENT)
                 isClickable = true; isFocusable = true
                 setOnClickListener { if (page != target) { page = target; render() } }
             }
+            navTabs[target] = tab
             val glyph = TextView(this).apply {
                 text = icon; textSize = 20f; gravity = Gravity.CENTER
                 setTextColor(if (selected) accent else MUTED)
@@ -678,25 +758,25 @@ class MainActivity : Activity() {
 
     private fun progress(value: Int) = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 100; progress = value; progressTintList = android.content.res.ColorStateList.valueOf(accent)
-        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF31465D.toInt())
+        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(withAlpha(accent, 46))
     }
 
     private fun pillButton(text: String, selected: Boolean = false, subtle: Boolean = false, action: () -> Unit): TextView = TextView(this).apply {
         this.text = text; textSize = if (text.length > 22) 10f else 11f; gravity = Gravity.CENTER
         setTextColor(if (selected || !subtle) if (selected) WHITE else accent else MUTED)
         typeface = Typeface.DEFAULT_BOLD; setPadding(dp(12), dp(8), dp(12), dp(8))
-        val shape = rounded(if (selected) 0xFF214666.toInt() else 0xFF101D2E.toInt(), 16,
-            if (selected) accent else 0x554C6985)
+        val shape = rounded(if (selected) withAlpha(accent, 116) else controlSurfaceColor(), 16,
+            if (selected) withAlpha(accent, 220) else withAlpha(accent, 76))
         background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x335ABCF4), shape,
+            android.content.res.ColorStateList.valueOf(withAlpha(accent, 58)), shape,
             rounded(Color.WHITE, 16, Color.TRANSPARENT)
         )
         isClickable = true; isFocusable = true
         setOnTouchListener { view, event ->
             when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(.98f).scaleY(.98f).setDuration(90L).start()
+                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(.985f).scaleY(.985f).setDuration(70L).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
-                    view.animate().scaleX(1f).scaleY(1f).setDuration(140L).setInterpolator(android.view.animation.OvershootInterpolator(1.4f)).start()
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(110L).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             }
             false
         }
@@ -731,6 +811,38 @@ class MainActivity : Activity() {
         sendBroadcast(Intent(this, ScheduleWidgetProvider::class.java).setAction("com.liquidschedule.ACTION_REFRESH"))
     }
 
+    private fun applyThemeAccents(theme: WidgetTheme) {
+        val overlay = when (theme) {
+            WidgetTheme.LIQUID_GLASS -> R.style.ThemeAccentGlass
+            WidgetTheme.MIDNIGHT -> R.style.ThemeAccentMidnight
+            WidgetTheme.NEON -> R.style.ThemeAccentNeon
+            WidgetTheme.AURORA -> R.style.ThemeAccentAurora
+            WidgetTheme.ROSE_QUARTZ -> R.style.ThemeAccentRoseQuartz
+            WidgetTheme.ARCTIC -> R.style.ThemeAccentArctic
+        }
+        this.theme.applyStyle(overlay, true)
+        val systemBar = when (theme) {
+            WidgetTheme.LIQUID_GLASS -> 0xFF080F1A.toInt()
+            WidgetTheme.MIDNIGHT -> 0xFF080D18.toInt()
+            WidgetTheme.NEON -> 0xFF0B0A1B.toInt()
+            WidgetTheme.AURORA -> 0xFF051318.toInt()
+            WidgetTheme.ROSE_QUARTZ -> 0xFF130B19.toInt()
+            WidgetTheme.ARCTIC -> 0xFF071119.toInt()
+        }
+        window.statusBarColor = systemBar
+        window.navigationBarColor = systemBar
+    }
+
+    private fun controlSurfaceColor(): Int = when (activeTheme) {
+        WidgetTheme.LIQUID_GLASS -> 0xFF10283A.toInt()
+        WidgetTheme.MIDNIGHT -> 0xFF121E30.toInt()
+        WidgetTheme.NEON -> 0xFF1A1631.toInt()
+        WidgetTheme.AURORA -> 0xFF102824.toInt()
+        WidgetTheme.ROSE_QUARTZ -> 0xFF281A2D.toInt()
+        WidgetTheme.ARCTIC -> 0xFF10222D.toInt()
+    }
+
+    private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun rounded(fill: Int, radius: Int, stroke: Int) = GradientDrawable().apply {
         setColor(fill); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), stroke)
