@@ -19,10 +19,24 @@ class ScheduleRepository(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("liquid_schedule", Context.MODE_PRIVATE)
 
-    @Synchronized fun load(): Schedule = runCatching {
-        val raw = prefs.getString(KEY_SCHEDULE, null)
-        if (raw == null) loadBundledDefaults().also(::save) else parseSchedule(raw)
-    }.getOrElse { loadBundledDefaults().also(::save) }
+    @Synchronized fun load(): Schedule {
+        val version = prefs.getInt(KEY_DEFAULT_SCHEDULE_VERSION, 0)
+        val raw = prefs.getString(KEY_SCHEDULE, null) ?: return seedAndStoreDefaults()
+        val stored = runCatching { parseSchedule(raw) }.getOrNull() ?: return seedAndStoreDefaults()
+
+        // Replace only the untouched generic six-lesson timetable from the previous app version.
+        // A customized local schedule is preserved during upgrade.
+        if (version < 1 && stored == legacyGeneratedSchedule()) return seedAndStoreDefaults()
+        if (version < 1) prefs.edit().putInt(KEY_DEFAULT_SCHEDULE_VERSION, 1).apply()
+        return stored
+    }
+
+    private fun seedAndStoreDefaults(): Schedule {
+        val defaults = loadBundledDefaults()
+        save(defaults)
+        prefs.edit().putInt(KEY_DEFAULT_SCHEDULE_VERSION, 1).apply()
+        return defaults
+    }
 
     fun scheduleFor(date: LocalDate): DaySchedule {
         val weekly = load()[date.dayOfWeek].lessons
@@ -42,6 +56,16 @@ class ScheduleRepository(context: Context) {
         }
         return Schedule(days)
     }
+
+    private fun legacyGeneratedSchedule(): Schedule = Schedule(DayOfWeek.values().associateWith { day ->
+        if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) DaySchedule()
+        else {
+            val start = if (day == DayOfWeek.THURSDAY) LocalTime.of(12, 10) else LocalTime.of(13, 5)
+            DaySchedule((1..6).map { number ->
+                Lesson("Урок $number", start.plusMinutes((number - 1) * 50L), 40, 10)
+            })
+        }
+    })
 
     private fun parseLesson(item: JSONObject?): Lesson? = runCatching {
         val value = requireNotNull(item)
@@ -122,10 +146,14 @@ class ScheduleRepository(context: Context) {
     fun setAnimationsEnabled(enabled: Boolean) { prefs.edit().putBoolean(KEY_ANIMATIONS, enabled).apply() }
     fun mealNotificationsEnabled(): Boolean = routineItems().any { it.isMeal && it.reminderEnabled }
 
-    fun restoreDefaults(): Schedule = loadBundledDefaults().also(::save)
+    fun restoreDefaults(): Schedule = loadBundledDefaults().also {
+        save(it)
+        prefs.edit().putInt(KEY_DEFAULT_SCHEDULE_VERSION, 1).apply()
+    }
 
     companion object {
         private const val KEY_SCHEDULE = "schedule_v2"
+        private const val KEY_DEFAULT_SCHEDULE_VERSION = "default_schedule_version"
         private const val KEY_EXTRAS = "extra_classes_v1"
         private const val KEY_HOLIDAY = "holiday_v1"
         private const val KEY_ROUTINE = "routine_v1"

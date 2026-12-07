@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         }
         brandRow.addView(logo, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(10) })
         val brand = TextView(this).apply {
-            text = "LIQUID  /  SCHEDULE 2.1"
+            text = "LIQUID  /  SCHEDULE 2.3"
             textSize = 12f; letterSpacing = .16f; setTextColor(Color.rgb(132, 193, 233)); typeface = Typeface.DEFAULT_BOLD
         }
         brandRow.addView(brand)
@@ -290,7 +290,8 @@ class MainActivity : Activity() {
             row.addView(time, LinearLayout.LayoutParams(dp(58), -2))
             val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
             addText(info, lesson.subject.ifBlank { "Урок ${index + 1}" }, 15f, WHITE, true)
-            addText(info, if (lesson.room.isBlank()) "Урок ${index + 1} · перемена ${lesson.breakMinutes} мин" else "Кабинет ${lesson.room} · ${lesson.breakMinutes} мин", 11f, MUTED, top = 3)
+            val details = if (lesson.room.isBlank()) "Перемена ${lesson.breakMinutes} мин" else "Кабинет ${lesson.room} · ${lesson.breakMinutes} мин"
+            addText(info, details, 11f, MUTED, top = 3)
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f)); line.addView(row); content.addView(line)
         }
         val action = pillButton("ОТКРЫТЬ РЕДАКТОР РАСПИСАНИЯ") { page = Page.EDITOR; render() }
@@ -659,7 +660,7 @@ class MainActivity : Activity() {
         content.addView(lock)
 
         val about = panel()
-        addText(about, "LIQUID SCHEDULE 2.1", 17f, WHITE, true)
+        addText(about, "LIQUID SCHEDULE 2.3", 17f, WHITE, true)
         addText(about, "Нативное приложение и интерактивный виджет · все расписания хранятся локально.", 12f, accent, top = 5)
         addText(about, "На виджете используется предварительно отрисованная shader-поверхность с криволинейными бликами, градиентами и двойной кромкой. Android RemoteViews не позволяет приложению сэмплировать обои или произвольно искажать фон под виджетом, поэтому аппаратно-зависимая рефракция ограничена возможностями лаунчера.", 11f, MUTED, top = 9)
         addText(about, "OriginOS и Samsung One UI могут показывать системные уведомления и/или предлагать собственные lock-screen механизмы. Универсальная установка стороннего виджета на экран блокировки не гарантируется.", 11f, MUTED, top = 8)

@@ -1,9 +1,252 @@
 {
-  "MONDAY": [{"subject":"Урок 1","start":"13:05","duration":40,"break":10},{"subject":"Урок 2","start":"13:55","duration":40,"break":10},{"subject":"Урок 3","start":"14:45","duration":40,"break":10},{"subject":"Урок 4","start":"15:35","duration":40,"break":10},{"subject":"Урок 5","start":"16:25","duration":40,"break":10},{"subject":"Урок 6","start":"17:15","duration":40,"break":10}],
-  "TUESDAY": [{"subject":"Урок 1","start":"13:05","duration":40,"break":10},{"subject":"Урок 2","start":"13:55","duration":40,"break":10},{"subject":"Урок 3","start":"14:45","duration":40,"break":10},{"subject":"Урок 4","start":"15:35","duration":40,"break":10},{"subject":"Урок 5","start":"16:25","duration":40,"break":10},{"subject":"Урок 6","start":"17:15","duration":40,"break":10}],
-  "WEDNESDAY": [{"subject":"Урок 1","start":"13:05","duration":40,"break":10},{"subject":"Урок 2","start":"13:55","duration":40,"break":10},{"subject":"Урок 3","start":"14:45","duration":40,"break":10},{"subject":"Урок 4","start":"15:35","duration":40,"break":10},{"subject":"Урок 5","start":"16:25","duration":40,"break":10},{"subject":"Урок 6","start":"17:15","duration":40,"break":10}],
-  "THURSDAY": [{"subject":"Урок 1","start":"12:10","duration":40,"break":10},{"subject":"Урок 2","start":"13:00","duration":40,"break":10},{"subject":"Урок 3","start":"13:50","duration":40,"break":10},{"subject":"Урок 4","start":"14:40","duration":40,"break":10},{"subject":"Урок 5","start":"15:30","duration":40,"break":10},{"subject":"Урок 6","start":"16:20","duration":40,"break":10}],
-  "FRIDAY": [{"subject":"Урок 1","start":"13:05","duration":40,"break":10},{"subject":"Урок 2","start":"13:55","duration":40,"break":10},{"subject":"Урок 3","start":"14:45","duration":40,"break":10},{"subject":"Урок 4","start":"15:35","duration":40,"break":10},{"subject":"Урок 5","start":"16:25","duration":40,"break":10},{"subject":"Урок 6","start":"17:15","duration":40,"break":10}],
+  "MONDAY": [
+    {
+      "subject": "Физ-ра",
+      "start": "13:05",
+      "duration": 40,
+      "break": 10,
+      "room": "4"
+    },
+    {
+      "subject": "Статист.",
+      "start": "13:55",
+      "duration": 40,
+      "break": 10,
+      "room": "25"
+    },
+    {
+      "subject": "Географ.",
+      "start": "14:45",
+      "duration": 40,
+      "break": 10,
+      "room": "24"
+    },
+    {
+      "subject": "Рус.яз",
+      "start": "15:35",
+      "duration": 40,
+      "break": 10,
+      "room": "31"
+    },
+    {
+      "subject": "История",
+      "start": "16:25",
+      "duration": 40,
+      "break": 10,
+      "room": "29"
+    },
+    {
+      "subject": "РОВ",
+      "start": "17:15",
+      "duration": 40,
+      "break": 10,
+      "room": "29"
+    },
+    {
+      "subject": "ИЗО",
+      "start": "18:05",
+      "duration": 40,
+      "break": 10,
+      "room": "23"
+    }
+  ],
+  "TUESDAY": [
+    {
+      "subject": "Труд",
+      "start": "13:05",
+      "duration": 40,
+      "break": 10,
+      "room": "2"
+    },
+    {
+      "subject": "Труд",
+      "start": "13:55",
+      "duration": 40,
+      "break": 10,
+      "room": "2"
+    },
+    {
+      "subject": "Геометр",
+      "start": "14:45",
+      "duration": 40,
+      "break": 10,
+      "room": "25"
+    },
+    {
+      "subject": "Литер.",
+      "start": "15:35",
+      "duration": 40,
+      "break": 10,
+      "room": "30"
+    },
+    {
+      "subject": "Музыка",
+      "start": "16:25",
+      "duration": 40,
+      "break": 10,
+      "room": "37"
+    },
+    {
+      "subject": "Англ.яз",
+      "start": "17:15",
+      "duration": 40,
+      "break": 10,
+      "room": "40/39"
+    }
+  ],
+  "WEDNESDAY": [
+    {
+      "subject": "Физ-ра",
+      "start": "13:05",
+      "duration": 40,
+      "break": 10,
+      "room": "БЗ (большой зал)"
+    },
+    {
+      "subject": "Биолог.",
+      "start": "13:55",
+      "duration": 40,
+      "break": 10,
+      "room": "26"
+    },
+    {
+      "subject": "Рус.яз",
+      "start": "14:45",
+      "duration": 40,
+      "break": 10,
+      "room": "31"
+    },
+    {
+      "subject": "Алгебра",
+      "start": "15:35",
+      "duration": 40,
+      "break": 10,
+      "room": "25"
+    },
+    {
+      "subject": "Алгебра",
+      "start": "16:25",
+      "duration": 40,
+      "break": 10,
+      "room": "25"
+    },
+    {
+      "subject": "Рус.яз",
+      "start": "17:15",
+      "duration": 40,
+      "break": 10,
+      "room": "31"
+    },
+    {
+      "subject": "История",
+      "start": "18:05",
+      "duration": 40,
+      "break": 10,
+      "room": "29"
+    }
+  ],
+  "THURSDAY": [
+    {
+      "subject": "Физика",
+      "start": "12:10",
+      "duration": 40,
+      "break": 10,
+      "room": "36"
+    },
+    {
+      "subject": "Биолог.",
+      "start": "13:00",
+      "duration": 40,
+      "break": 10,
+      "room": "16"
+    },
+    {
+      "subject": "Геометр.",
+      "start": "13:50",
+      "duration": 40,
+      "break": 10,
+      "room": "25"
+    },
+    {
+      "subject": "Физ-ра",
+      "start": "14:40",
+      "duration": 40,
+      "break": 10,
+      "room": "БЗ (большой зал)"
+    },
+    {
+      "subject": "Англ.яз",
+      "start": "15:30",
+      "duration": 40,
+      "break": 10,
+      "room": "40/39"
+    },
+    {
+      "subject": "Рус.яз",
+      "start": "16:20",
+      "duration": 40,
+      "break": 10,
+      "room": "30"
+    },
+    {
+      "subject": "Литер.",
+      "start": "17:10",
+      "duration": 40,
+      "break": 10,
+      "room": "30"
+    },
+    {
+      "subject": "ПМ",
+      "start": "18:00",
+      "duration": 40,
+      "break": 10,
+      "room": ""
+    }
+  ],
+  "FRIDAY": [
+    {
+      "subject": "Информ.",
+      "start": "13:05",
+      "duration": 40,
+      "break": 10,
+      "room": "34"
+    },
+    {
+      "subject": "Алгебра",
+      "start": "13:55",
+      "duration": 40,
+      "break": 10,
+      "room": "25"
+    },
+    {
+      "subject": "Англ.яз",
+      "start": "14:45",
+      "duration": 40,
+      "break": 10,
+      "room": "40/38"
+    },
+    {
+      "subject": "История",
+      "start": "15:35",
+      "duration": 40,
+      "break": 10,
+      "room": "29"
+    },
+    {
+      "subject": "Физика",
+      "start": "16:25",
+      "duration": 40,
+      "break": 10,
+      "room": "36"
+    },
+    {
+      "subject": "Географ.",
+      "start": "17:15",
+      "duration": 40,
+      "break": 10,
+      "room": "24"
+    }
+  ],
   "SATURDAY": [],
   "SUNDAY": []
 }

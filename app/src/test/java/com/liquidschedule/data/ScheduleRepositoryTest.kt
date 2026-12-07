@@ -39,8 +39,20 @@ class ScheduleRepositoryTest {
         assertTrue(!restored.animationsEnabled())
 
         val defaults = restored.restoreDefaults()
-        assertEquals(6, defaults[DayOfWeek.THURSDAY].lessons.size)
+        assertEquals(7, defaults[DayOfWeek.MONDAY].lessons.size)
+        assertEquals("Физ-ра", defaults[DayOfWeek.MONDAY].lessons.first().subject)
+        assertEquals("4", defaults[DayOfWeek.MONDAY].lessons.first().room)
+        assertEquals(6, defaults[DayOfWeek.TUESDAY].lessons.size)
+        assertEquals("Труд", defaults[DayOfWeek.TUESDAY].lessons.first().subject)
+        assertEquals("2", defaults[DayOfWeek.TUESDAY].lessons.first().room)
+        assertEquals(7, defaults[DayOfWeek.WEDNESDAY].lessons.size)
+        assertEquals("БЗ (большой зал)", defaults[DayOfWeek.WEDNESDAY].lessons.first().room)
+        assertEquals(8, defaults[DayOfWeek.THURSDAY].lessons.size)
         assertEquals(LocalTime.of(12, 10), defaults[DayOfWeek.THURSDAY].lessons.first().start)
+        assertEquals("ПМ", defaults[DayOfWeek.THURSDAY].lessons.last().subject)
+        assertEquals(6, defaults[DayOfWeek.FRIDAY].lessons.size)
+        assertEquals(8, Schedule.defaults()[DayOfWeek.THURSDAY].lessons.size)
+        assertEquals("40/38", defaults[DayOfWeek.FRIDAY].lessons[2].room)
         assertTrue(ScheduleRepository(context).load()[DayOfWeek.SATURDAY].lessons.isEmpty())
 
         val date = LocalDate.of(2025, 1, 11)
@@ -53,5 +65,24 @@ class ScheduleRepositoryTest {
         assertTrue(ScheduleRepository(context).mealNotificationsEnabled())
         restored.setLockCardEnabled(true)
         assertTrue(ScheduleRepository(context).lockCardEnabled())
+    }
+
+    @Test fun untouchedGeneratedScheduleMigratesToNewTimetable() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("liquid_schedule", Context.MODE_PRIVATE).edit().clear().commit()
+        val oldDays = DayOfWeek.values().associateWith { day ->
+            if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) DaySchedule()
+            else {
+                val start = if (day == DayOfWeek.THURSDAY) LocalTime.of(12, 10) else LocalTime.of(13, 5)
+                DaySchedule((1..6).map { number -> Lesson("Урок $number", start.plusMinutes((number - 1) * 50L), 40, 10) })
+            }
+        }
+        val repository = ScheduleRepository(context)
+        repository.save(Schedule(oldDays))
+
+        val migrated = repository.load()
+        assertEquals("Физ-ра", migrated[DayOfWeek.MONDAY].lessons.first().subject)
+        assertEquals(7, migrated[DayOfWeek.MONDAY].lessons.size)
+        assertEquals(8, migrated[DayOfWeek.THURSDAY].lessons.size)
     }
 }
