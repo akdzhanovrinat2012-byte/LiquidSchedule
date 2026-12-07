@@ -18,9 +18,12 @@ class ScheduleEngineTest {
         ZonedDateTime.of(2025, 1, 6, hour, minute, 0, 0, ZoneId.of(zone))
 
     @Test fun beforeFirstLessonAndStartBoundary() {
-        assertEquals(ScheduleEngine.Phase.BEFORE, ScheduleEngine.calculate(monday(13, 4), plan).phase)
+        val before = ScheduleEngine.calculate(monday(13, 4), plan)
+        assertEquals(ScheduleEngine.Phase.BEFORE, before.phase)
+        assertEquals(java.time.LocalDateTime.of(2025, 1, 6, 13, 5), before.countdownAt)
         val state = ScheduleEngine.calculate(monday(13, 5), plan)
         assertEquals(ScheduleEngine.Phase.LESSON, state.phase)
+        assertEquals(java.time.LocalDateTime.of(2025, 1, 6, 13, 45), state.countdownAt)
         assertEquals(0, state.lessonProgress)
     }
 
@@ -30,6 +33,7 @@ class ScheduleEngineTest {
         val breakState = ScheduleEngine.calculate(monday(13, 45), plan)
         assertEquals(ScheduleEngine.Phase.BREAK, breakState.phase)
         assertEquals("Следующий: Физика", breakState.lesson)
+        assertEquals(java.time.LocalDateTime.of(2025, 1, 6, 13, 55), breakState.countdownAt)
     }
 
     @Test fun lessonAndSchoolDayFinishCorrectly() {

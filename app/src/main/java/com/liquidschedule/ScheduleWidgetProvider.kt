@@ -9,6 +9,7 @@ import android.util.LruCache
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.widget.RemoteViews
 import com.liquidschedule.data.ScheduleRepository
 import com.liquidschedule.domain.DaySchedule
@@ -47,8 +48,14 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 LockScreenCard.schedule(context)
                 LockScreenCard.show(context)
             }
-            ACTION_REFRESH -> updateAll(context, full = true)
-            ACTION_TICK -> updateAll(context, full = false)
+            ACTION_REFRESH -> {
+                updateAll(context, full = true)
+                scheduleRefresh(context)
+            }
+            ACTION_TICK -> {
+                updateAll(context, full = false)
+                scheduleRefresh(context)
+            }
         }
     }
 
@@ -66,14 +73,25 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         val repository = ScheduleRepository(context)
         val now = ZonedDateTime.now()
         updateWidget(context, manager, appWidgetId, repository.scheduleFor(now.toLocalDate()), repository.theme(), now, full = true)
+        scheduleRefresh(context)
     }
 
     private fun scheduleRefresh(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         if (manager.getAppWidgetIds(ComponentName(context, ScheduleWidgetProvider::class.java)).isEmpty()) return
+        val now = ZonedDateTime.now()
+        val schedule = ScheduleRepository(context).scheduleFor(now.toLocalDate())
+        val nextBoundary = schedule.lessons.asSequence()
+            .flatMap { lesson -> sequenceOf(lesson.start, lesson.start.plusMinutes(lesson.durationMinutes.toLong())) }
+            .map { now.toLocalDate().atTime(it).atZone(now.zone) }
+            .filter { it.isAfter(now.plusSeconds(20)) }
+            .minByOrNull { it.toInstant() }
+        // Android throttles repeating alarms to >=15 minutes. Use a one-shot, non-wakeup update
+        // at the next bell/transition, or a 15-minute heartbeat for the progress indicator.
+        val heartbeat = now.plusMinutes(15)
+        val target = if (nextBoundary != null && nextBoundary.isBefore(heartbeat)) nextBoundary else heartbeat
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        // Inexact, non-wakeup repeating alarm: Android may batch it to reduce battery use.
-        alarm.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + 60_000L, 60_000L, refreshPendingIntent(context))
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC, target.toInstant().toEpochMilli(), refreshPendingIntent(context))
     }
 
     private fun refreshPendingIntent(context: Context) = PendingIntent.getBroadcast(
@@ -99,12 +117,21 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val locale = Locale("ru")
             val state = ScheduleEngine.calculate(now, schedule)
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
-            views.setTextViewText(R.id.widget_time, now.format(DateTimeFormatter.ofPattern("HH:mm", locale)))
             views.setTextViewText(R.id.widget_day, now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale))
                 .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() })
             views.setTextViewText(R.id.widget_state, state.status)
             views.setTextViewText(R.id.widget_lesson, state.lesson)
-            views.setTextViewText(R.id.widget_countdown, state.countdown)
+            val countdownAt = state.countdownAt
+            if (countdownAt != null) {
+                val remaining = java.time.Duration.between(now.toLocalDateTime(), countdownAt).toMillis().coerceAtLeast(0L)
+                val targetClock = DateTimeFormatter.ofPattern("HH:mm", locale).format(countdownAt)
+                val label = if (state.phase == ScheduleEngine.Phase.LESSON) "До звонка %s · $targetClock" else "До начала %s · $targetClock"
+                views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + remaining, label, true)
+                views.setChronometerCountDown(R.id.widget_countdown, true)
+            } else {
+                views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime(), null, false)
+                views.setTextViewText(R.id.widget_countdown, state.countdown)
+            }
             views.setProgressBar(R.id.widget_lesson_progress, 100, state.lessonProgress, false)
             views.setProgressBar(R.id.widget_day_progress, 100, state.dayProgress, false)
             if (full) {

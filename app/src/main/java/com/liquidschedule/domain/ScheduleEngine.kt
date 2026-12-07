@@ -17,7 +17,8 @@ object ScheduleEngine {
         val countdown: String,
         val lessonProgress: Int,
         val dayProgress: Int,
-        val currentIndex: Int? = null
+        val currentIndex: Int? = null,
+        val countdownAt: LocalDateTime? = null
     )
 
     private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", Locale("ru"))
@@ -41,7 +42,7 @@ object ScheduleEngine {
 
         if (now.toLocalDateTime().isBefore(first)) {
             val minutes = Duration.between(now.toLocalDateTime(), first).toMinutes().coerceAtLeast(0)
-            return State(Phase.BEFORE, "ДО НАЧАЛА ЗАНЯТИЙ", "Первый урок · ${lessons.first().subject}", "Начало через $minutes мин · ${clockFormat.format(first)}", 0, 0)
+            return State(Phase.BEFORE, "ДО НАЧАЛА ЗАНЯТИЙ", "Первый урок · ${lessons.first().subject}", "Начало через $minutes мин · ${clockFormat.format(first)}", 0, 0, countdownAt = first)
         }
 
         lessons.forEachIndexed { index, lesson ->
@@ -54,12 +55,12 @@ object ScheduleEngine {
                 val duration = Duration.between(start, end).seconds.coerceAtLeast(1)
                 val remain = Duration.between(current, end).toMinutes().coerceAtLeast(0)
                 val room = lesson.room.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()
-                return State(Phase.LESSON, "ИДЁТ УРОК ${index + 1}", "${lesson.subject}$room", "До звонка $remain мин · ${clockFormat.format(end)}", (elapsed * 100 / duration).toInt(), dayProgress, index)
+                return State(Phase.LESSON, "ИДЁТ УРОК ${index + 1}", "${lesson.subject}$room", "До звонка $remain мин · ${clockFormat.format(end)}", (elapsed * 100 / duration).toInt(), dayProgress, index, end)
             }
             if (next != null && !current.isBefore(end) && current.isBefore(next)) {
                 val remain = Duration.between(current, next).toMinutes().coerceAtLeast(0)
                 val nextLesson = lessons[index + 1]
-                return State(Phase.BREAK, "ПЕРЕМЕНА", "Следующий: ${nextLesson.subject}", "До начала $remain мин · ${clockFormat.format(next)}", 0, dayProgress, index + 1)
+                return State(Phase.BREAK, "ПЕРЕМЕНА", "Следующий: ${nextLesson.subject}", "До начала $remain мин · ${clockFormat.format(next)}", 0, dayProgress, index + 1, next)
             }
         }
 
@@ -71,7 +72,7 @@ object ScheduleEngine {
         return if (upcoming != null) {
             val start = at(upcoming.start)
             val minutes = Duration.between(now.toLocalDateTime(), start).toMinutes().coerceAtLeast(0)
-            State(Phase.BREAK, "ПЕРЕРЫВ", "Следующий: ${upcoming.subject}", "До начала $minutes мин · ${clockFormat.format(start)}", 0, dayProgress)
+            State(Phase.BREAK, "ПЕРЕРЫВ", "Следующий: ${upcoming.subject}", "До начала $minutes мин · ${clockFormat.format(start)}", 0, dayProgress, countdownAt = start)
         } else State(Phase.FINISHED, "ЗАНЯТИЯ ЗАВЕРШЕНЫ", "На сегодня всё!", "Уроков больше нет", 100, 100)
     }
 }
