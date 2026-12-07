@@ -1,4 +1,4 @@
-# Liquid Schedule 2.0
+# Liquid Schedule 2.1
 
 Нативное Android-приложение и интерактивный AppWidget для расписания уроков. Kotlin, Android SDK, локальное хранение, без сетевых запросов и сторонних UI-фреймворков.
 
@@ -31,7 +31,7 @@
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions выполняет unit-тесты (включая Robolectric-тест сохранения настроек), собирает APK и сохраняет его как artifact `liquid-schedule-2.0-debug-apk`. Для этих проверок эмулятор не нужен.
+APK: `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions выполняет unit-тесты (включая Robolectric-тест сохранения настроек), собирает APK и сохраняет его как artifact `liquid-schedule-2.1-debug-apk`. Для этих проверок эмулятор не нужен.
 
 ## Установка виджета
 
