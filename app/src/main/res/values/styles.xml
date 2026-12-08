@@ -1,0 +1,17 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#79C9FF</item>
+        <item name="android:statusBarColor">#080F1A</item>
+        <item name="android:navigationBarColor">#080F1A</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+
+    <style name="ThemeAccentGlass"><item name="android:colorAccent">#8DD7FF</item><item name="android:colorControlActivated">#8DD7FF</item><item name="android:colorControlHighlight">#338DD7FF</item></style>
+    <style name="ThemeAccentMidnight"><item name="android:colorAccent">#9BBDEB</item><item name="android:colorControlActivated">#9BBDEB</item><item name="android:colorControlHighlight">#339BBDEB</item></style>
+    <style name="ThemeAccentNeon"><item name="android:colorAccent">#C293FF</item><item name="android:colorControlActivated">#C293FF</item><item name="android:colorControlHighlight">#33C293FF</item></style>
+    <style name="ThemeAccentAurora"><item name="android:colorAccent">#7DE5C2</item><item name="android:colorControlActivated">#7DE5C2</item><item name="android:colorControlHighlight">#337DE5C2</item></style>
+    <style name="ThemeAccentRoseQuartz"><item name="android:colorAccent">#FFA6D1</item><item name="android:colorControlActivated">#FFA6D1</item><item name="android:colorControlHighlight">#33FFA6D1</item></style>
+    <style name="ThemeAccentArctic"><item name="android:colorAccent">#A5E8F5</item><item name="android:colorControlActivated">#A5E8F5</item><item name="android:colorControlHighlight">#33A5E8F5</item></style>
+</resources>
