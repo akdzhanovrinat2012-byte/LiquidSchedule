@@ -9,7 +9,6 @@ import android.util.LruCache
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.SystemClock
 import android.widget.RemoteViews
 import com.liquidschedule.data.ScheduleRepository
 import com.liquidschedule.domain.DaySchedule
@@ -79,19 +78,12 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     private fun scheduleRefresh(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         if (manager.getAppWidgetIds(ComponentName(context, ScheduleWidgetProvider::class.java)).isEmpty()) return
-        val now = ZonedDateTime.now()
-        val schedule = ScheduleRepository(context).scheduleFor(now.toLocalDate())
-        val nextBoundary = schedule.lessons.asSequence()
-            .flatMap { lesson -> sequenceOf(lesson.start, lesson.start.plusMinutes(lesson.durationMinutes.toLong())) }
-            .map { now.toLocalDate().atTime(it).atZone(now.zone) }
-            .filter { it.isAfter(now.plusSeconds(20)) }
-            .minByOrNull { it.toInstant() }
-        // Android throttles repeating alarms to >=15 minutes. Use a one-shot, non-wakeup update
-        // at the next bell/transition, or a 15-minute heartbeat for the progress indicator.
-        val heartbeat = now.plusMinutes(15)
-        val target = if (nextBoundary != null && nextBoundary.isBefore(heartbeat)) nextBoundary else heartbeat
+        // A self-rescheduling one-shot keeps lesson/status/countdown text fresh while the launcher
+        // is visible. Repeating alarms are throttled to 15 minutes on modern Android; Chronometer
+        // widgets are also inconsistently rendered by some OEM launchers, so update the text itself.
+        val triggerAt = System.currentTimeMillis() + WIDGET_REFRESH_INTERVAL_MS
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarm.setAndAllowWhileIdle(AlarmManager.RTC, target.toInstant().toEpochMilli(), refreshPendingIntent(context))
+        alarm.set(AlarmManager.RTC, triggerAt, refreshPendingIntent(context))
     }
 
     private fun refreshPendingIntent(context: Context) = PendingIntent.getBroadcast(
@@ -121,17 +113,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() })
             views.setTextViewText(R.id.widget_state, state.status)
             views.setTextViewText(R.id.widget_lesson, state.lesson)
-            val countdownAt = state.countdownAt
-            if (countdownAt != null) {
-                val remaining = java.time.Duration.between(now.toLocalDateTime(), countdownAt).toMillis().coerceAtLeast(0L)
-                val targetClock = DateTimeFormatter.ofPattern("HH:mm", locale).format(countdownAt)
-                val label = if (state.phase == ScheduleEngine.Phase.LESSON) "До звонка %s · $targetClock" else "До начала %s · $targetClock"
-                views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + remaining, label, true)
-                views.setChronometerCountDown(R.id.widget_countdown, true)
-            } else {
-                views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime(), null, false)
-                views.setTextViewText(R.id.widget_countdown, state.countdown)
-            }
+            views.setTextViewText(R.id.widget_countdown, state.countdown)
             views.setProgressBar(R.id.widget_lesson_progress, 100, state.lessonProgress, false)
             views.setProgressBar(R.id.widget_day_progress, 100, state.dayProgress, false)
             if (full) {
@@ -162,6 +144,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val ACTION_REFRESH = "com.liquidschedule.ACTION_REFRESH"
         private const val ACTION_TICK = "com.liquidschedule.ACTION_TICK"
+        private const val WIDGET_REFRESH_INTERVAL_MS = 60_000L
     }
 }
 
